@@ -37,6 +37,22 @@ public enum StartupBehavior
 	ContinueWhereLeftOff,
 }
 
+public enum DragDropAction
+{
+	/// <summary>Move within the same drive, copy to other drives.</summary>
+	Automatic,
+	Move,
+	Copy,
+	Ask,
+}
+
+public enum DropMode
+{
+	Auto,
+	Copy,
+	Move,
+}
+
 public sealed class AppSettings
 {
 	public AppTheme Theme { get; set; } = AppTheme.System;
@@ -60,6 +76,8 @@ public sealed class AppSettings
 	public double WindowWidth { get; set; } = 1200;
 	public double WindowHeight { get; set; } = 760;
 	public bool WindowMaximized { get; set; }
+	public DragDropAction DragDropAction { get; set; } = DragDropAction.Automatic;
+	public bool EnableAnimations { get; set; }
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]

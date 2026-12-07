@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Files.App.Linux.Helpers;
 using Files.App.Linux.Models;
 using Files.App.Linux.Services;
 using Files.App.Linux.ViewModels;
@@ -369,19 +370,19 @@ public partial class MainWindow : Window
 	private void OnSidebarDragOver(object? sender, DragEventArgs e)
 	{
 		var item = SidebarItemFromSource(e.Source);
-		var paths = ShellView.GetDroppedPaths(e.Data);
+		var paths = DragDropHelper.GetPaths(e.DataTransfer);
 		if (item is null || item.Path is null || paths.Count == 0)
 		{
 			e.DragEffects = DragDropEffects.None;
 			return;
 		}
-		e.DragEffects = item.Kind == SidebarItemKind.Trash ? DragDropEffects.Move : (e.KeyModifiers.HasFlag(KeyModifiers.Control) ? DragDropEffects.Copy : DragDropEffects.Move);
+		e.DragEffects = item.Kind == SidebarItemKind.Trash ? DragDropEffects.Move : ShellView.EffectFor(e.KeyModifiers, paths, item.Path);
 	}
 
 	private async void OnSidebarDrop(object? sender, DragEventArgs e)
 	{
 		var item = SidebarItemFromSource(e.Source);
-		var paths = ShellView.GetDroppedPaths(e.Data);
+		var paths = DragDropHelper.GetPaths(e.DataTransfer);
 		if (_vm is null || item?.Path is null || paths.Count == 0)
 			return;
 		e.Handled = true;
@@ -407,8 +408,8 @@ public partial class MainWindow : Window
 			_vm.RefreshAll();
 			return;
 		}
-		if (Tab is { } tab)
-			await tab.DropAsync(paths, item.Path, e.KeyModifiers.HasFlag(KeyModifiers.Control));
+		if (Tab is { } tab && await ShellView.ChooseDropModeAsync(SidebarList, e.KeyModifiers, rightButtonDrag: false) is { } mode)
+			await tab.DropAsync(paths, item.Path, mode);
 	}
 
 	// ---------------- Keyboard ----------------

@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Files.App.Linux.Models;
 using FluentIcons.Avalonia;
 using FluentIcons.Common;
@@ -24,16 +25,16 @@ public sealed class ItemIcon : ContentControl
 
 	public static readonly StyledProperty<double> IconSizeProperty = AvaloniaProperty.Register<ItemIcon, double>(nameof(IconSize), 20);
 
-	private static readonly IBrush FolderBack = new SolidColorBrush(Color.Parse("#E8A30C"));
+	private static readonly IBrush FolderBack = new ImmutableSolidColorBrush(Color.Parse("#E8A30C"));
 	private static readonly IBrush FolderFront = new LinearGradientBrush
 	{
 		StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
 		EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
 		GradientStops = { new GradientStop(Color.Parse("#FFD86B"), 0), new GradientStop(Color.Parse("#FFC537"), 1) },
-	};
-	private static readonly IBrush PageFill = new SolidColorBrush(Color.Parse("#FDFDFD"));
-	private static readonly IBrush PageStroke = new SolidColorBrush(Color.Parse("#9E9E9E"));
-	private static readonly IBrush PageFold = new SolidColorBrush(Color.Parse("#E4E4E4"));
+	}.ToImmutable();
+	private static readonly IBrush PageFill = new ImmutableSolidColorBrush(Color.Parse("#FDFDFD"));
+	private static readonly IBrush PageStroke = new ImmutableSolidColorBrush(Color.Parse("#9E9E9E"));
+	private static readonly IBrush PageFold = new ImmutableSolidColorBrush(Color.Parse("#E4E4E4"));
 	private static readonly Geometry FolderBackGeometry = Geometry.Parse("M4,7 H17 L21,11 H44 A2,2 0 0 1 46,13 V38 A2,2 0 0 1 44,40 H4 A2,2 0 0 1 2,38 V9 A2,2 0 0 1 4,7 Z");
 	private static readonly Geometry FolderFrontGeometry = Geometry.Parse("M2,17 A2.5,2.5 0 0 1 4.5,14.5 H43.5 A2.5,2.5 0 0 1 46,17 V38 A2,2 0 0 1 44,40 H4 A2,2 0 0 1 2,38 Z");
 	private static readonly Geometry PageGeometry = Geometry.Parse("M9,2 H29 L41,14 V44 A2,2 0 0 1 39,46 H9 A2,2 0 0 1 7,44 V4 A2,2 0 0 1 9,2 Z");

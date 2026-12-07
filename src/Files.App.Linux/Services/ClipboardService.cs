@@ -4,6 +4,7 @@
 using System.Text;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Platform.Storage;
 
 namespace Files.App.Linux.Services;
 
@@ -13,8 +14,8 @@ namespace Files.App.Linux.Services;
 /// </summary>
 public static class ClipboardService
 {
-	private const string GnomeFormat = "x-special/gnome-copied-files";
-	private const string UriListFormat = "text/uri-list";
+	private static readonly DataFormat<byte[]> GnomeFormat = DataFormat.CreateBytesPlatformFormat("x-special/gnome-copied-files");
+	private static readonly DataFormat<byte[]> UriListFormat = DataFormat.CreateBytesPlatformFormat("text/uri-list");
 
 	public static IReadOnlyList<string> Paths { get; private set; } = [];
 
@@ -37,11 +38,13 @@ public static class ClipboardService
 		try
 		{
 			var uris = paths.Select(p => new Uri(p).AbsoluteUri).ToList();
-			var data = new DataObject();
-			data.Set(GnomeFormat, Encoding.UTF8.GetBytes((cut ? "cut" : "copy") + "\n" + string.Join("\n", uris)));
-			data.Set(UriListFormat, Encoding.UTF8.GetBytes(string.Join("\r\n", uris) + "\r\n"));
-			data.Set(DataFormats.Text, string.Join("\n", paths));
-			await SystemClipboard.SetDataObjectAsync(data);
+			var item = new DataTransferItem();
+			item.Set(GnomeFormat, Encoding.UTF8.GetBytes((cut ? "cut" : "copy") + "\n" + string.Join("\n", uris)));
+			item.Set(UriListFormat, Encoding.UTF8.GetBytes(string.Join("\r\n", uris) + "\r\n"));
+			item.SetText(string.Join("\n", paths));
+			var data = new DataTransfer();
+			data.Add(item);
+			await SystemClipboard.SetDataAsync(data);
 		}
 		catch
 		{
@@ -56,17 +59,21 @@ public static class ClipboardService
 		{
 			try
 			{
-				var formats = await SystemClipboard.GetFormatsAsync();
-				if (formats.Contains(GnomeFormat) && await SystemClipboard.GetDataAsync(GnomeFormat) is { } gnome)
+				var formats = await SystemClipboard.GetDataFormatsAsync();
+				if (formats.Contains(GnomeFormat) && await SystemClipboard.TryGetValueAsync(GnomeFormat) is { } gnome)
 				{
-					var text = AsText(gnome);
-					if (text is not null && ParseGnome(text) is { Paths.Count: > 0 } parsed)
+					if (ParseGnome(Encoding.UTF8.GetString(gnome)) is { Paths.Count: > 0 } parsed)
 						return SyncFromSystem(parsed.Paths, parsed.Cut);
 				}
-				if (formats.Contains(UriListFormat) && await SystemClipboard.GetDataAsync(UriListFormat) is { } uriList)
+				if (formats.Contains(UriListFormat) && await SystemClipboard.TryGetValueAsync(UriListFormat) is { } uriList)
 				{
-					var text = AsText(uriList);
-					var paths = ParseUriList(text ?? string.Empty);
+					var paths = ParseUriList(Encoding.UTF8.GetString(uriList));
+					if (paths.Count > 0)
+						return SyncFromSystem(paths, false);
+				}
+				if (formats.Contains(DataFormat.File) && await SystemClipboard.TryGetFilesAsync() is { Length: > 0 } files)
+				{
+					var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
 					if (paths.Count > 0)
 						return SyncFromSystem(paths, false);
 				}
@@ -89,13 +96,6 @@ public static class ClipboardService
 		}
 		return (Paths, IsCut);
 	}
-
-	private static string? AsText(object data) => data switch
-	{
-		byte[] bytes => Encoding.UTF8.GetString(bytes),
-		string s => s,
-		_ => null,
-	};
 
 	internal static (List<string> Paths, bool Cut) ParseGnome(string text)
 	{

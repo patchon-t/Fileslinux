@@ -9,6 +9,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Controls.Shapes;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -25,11 +26,13 @@ namespace Files.App.Linux.Views;
 
 public partial class ShellView : UserControl
 {
-	internal const string InternalDragFormat = "application/x-files-app-paths";
-
 	private ShellTabViewModel? _tab;
 	private bool _syncingSelection;
 	private Point? _dragStart;
+	private PointerPressedEventArgs? _dragPressArgs;
+	private bool _dragWithRightButton;
+	private static bool _dragSourceRightButton;
+	private FileItem? _pendingSingleSelect;
 	private string _typeAhead = string.Empty;
 	private long _typeAheadTime;
 
@@ -221,11 +224,30 @@ public partial class ShellView : UserControl
 		}
 
 		var item = ItemFromSource(e.Source);
-		if (point.Properties.IsLeftButtonPressed)
+		_pendingSingleSelect = null;
+		if (point.Properties.IsLeftButtonPressed || point.Properties.IsRightButtonPressed)
 		{
 			_dragStart = item is not null ? point.Position : null;
+			_dragPressArgs = item is not null ? e : null;
+			_dragWithRightButton = point.Properties.IsRightButtonPressed;
+		}
+
+		if (point.Properties.IsLeftButtonPressed)
+		{
 			if (item is null && e.KeyModifiers == KeyModifiers.None)
+			{
 				ApplySelection([]); // Click on empty space clears the selection.
+			}
+			else if (item is not null && e.KeyModifiers == KeyModifiers.None && e.ClickCount == 1 && _tab is not null
+				&& _tab.SelectedItems.Count > 1 && _tab.SelectedItems.Contains(item))
+			{
+				// Pressing an item that is part of a multi-selection keeps the selection so that all of it can be dragged.
+				// If the mouse is released without dragging, only that item is selected (as in File Explorer).
+				_pendingSingleSelect = item;
+				if (list.ContainerFromItem(item) is { } container)
+					container.Focus();
+				e.Handled = true;
+			}
 		}
 		else if (point.Properties.IsMiddleButtonPressed && item is { IsDirectory: true })
 		{
@@ -243,66 +265,96 @@ public partial class ShellView : UserControl
 		}
 	}
 
-	private void OnListPointerReleased(object? sender, PointerReleasedEventArgs e) => _dragStart = null;
+	private void OnListPointerReleased(object? sender, PointerReleasedEventArgs e)
+	{
+		if (_pendingSingleSelect is { } item && _dragStart is not null)
+			ApplySelection([item]);
+		_pendingSingleSelect = null;
+		_dragStart = null;
+		_dragPressArgs = null;
+	}
 
 	// ---------------- Drag and drop ----------------
 
 	private async void OnListPointerMoved(object? sender, PointerEventArgs e)
 	{
-		if (_dragStart is not { } start || sender is not ListBox list || _tab is null || _tab.IsTrash)
+		if (_dragStart is not { } start || _dragPressArgs is not { } pressArgs || sender is not ListBox list || _tab is null || _tab.IsTrash)
 			return;
 		var point = e.GetCurrentPoint(list);
-		if (!point.Properties.IsLeftButtonPressed)
+		if (!point.Properties.IsLeftButtonPressed && !point.Properties.IsRightButtonPressed)
 		{
 			_dragStart = null;
+			_dragPressArgs = null;
 			return;
 		}
 		var delta = point.Position - start;
 		if (Math.Abs(delta.X) < 8 && Math.Abs(delta.Y) < 8)
 			return;
 		_dragStart = null;
+		_dragPressArgs = null;
+		_pendingSingleSelect = null;
 
 		var paths = _tab.SelectedItems.Select(i => i.FullPath).ToList();
 		if (paths.Count == 0)
 			return;
 
-		var data = new DataObject();
-		data.Set(InternalDragFormat, string.Join("\n", paths));
-		data.Set(DataFormats.Text, string.Join("\n", paths));
-		var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
-		if (storage is not null)
+		_dragSourceRightButton = _dragWithRightButton;
+		try
 		{
-			var items = new List<Avalonia.Platform.Storage.IStorageItem>();
-			foreach (var p in paths)
-			{
-				var si = Directory.Exists(p) ? (Avalonia.Platform.Storage.IStorageItem?)await storage.TryGetFolderFromPathAsync(new Uri(p)) : await storage.TryGetFileFromPathAsync(new Uri(p));
-				if (si is not null)
-					items.Add(si);
-			}
-			if (items.Count > 0)
-				data.Set(DataFormats.Files, items);
+			using var data = await DragDropHelper.CreateAsync(TopLevel.GetTopLevel(this), paths);
+			await DragDrop.DoDragDropAsync(pressArgs, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
 		}
-		await DragDrop.DoDragDrop(e, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
+		catch
+		{
+			// Drag and drop is not available on this platform.
+		}
+		finally
+		{
+			_dragSourceRightButton = false;
+		}
 	}
 
-	internal static IReadOnlyList<string> GetDroppedPaths(IDataObject data)
+	/// <summary>Picks copy or move for a drop: Ctrl copies, Shift moves, otherwise the "drag and drop" setting decides.</summary>
+	internal static DragDropEffects EffectFor(KeyModifiers modifiers, IReadOnlyList<string> paths, string target)
 	{
-		if (data.Get(InternalDragFormat) is string internalPaths)
-			return internalPaths.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-		if (data.GetFiles() is { } files)
-			return files.Select(f => f.TryGetLocalPath()).Where(p => p is not null).Cast<string>().ToList();
-		return [];
+		if (modifiers.HasFlag(KeyModifiers.Control))
+			return DragDropEffects.Copy;
+		if (modifiers.HasFlag(KeyModifiers.Shift))
+			return DragDropEffects.Move;
+		return ShellTabViewModel.ResolveDropMode(DropMode.Auto, paths, target) == DropMode.Move ? DragDropEffects.Move : DragDropEffects.Copy;
+	}
+
+	/// <summary>Turns the drop into a copy/move mode; returns null when the user cancelled the "ask" menu.</summary>
+	internal static async Task<DropMode?> ChooseDropModeAsync(Control anchor, KeyModifiers modifiers, bool rightButtonDrag)
+	{
+		if (modifiers.HasFlag(KeyModifiers.Control))
+			return DropMode.Copy;
+		if (modifiers.HasFlag(KeyModifiers.Shift))
+			return DropMode.Move;
+		if (!rightButtonDrag && SettingsService.Current.DragDropAction != DragDropAction.Ask)
+			return DropMode.Auto;
+
+		var tcs = new TaskCompletionSource<DropMode?>();
+		var menu = new ContextMenu();
+		menu.Items.Add(Action(Loc.Get("CopyHere", "Copy here"), Symbol.Copy, () => tcs.TrySetResult(DropMode.Copy)));
+		menu.Items.Add(Action(Loc.Get("MoveHere", "Move here"), Symbol.ArrowMove, () => tcs.TrySetResult(DropMode.Move)));
+		menu.Items.Add(Separator());
+		menu.Items.Add(Action(Loc.Get("Cancel", "Cancel"), Symbol.Dismiss, () => tcs.TrySetResult(null)));
+		menu.Closed += (_, _) => Dispatcher.UIThread.Post(() => tcs.TrySetResult(null), DispatcherPriority.Background);
+		menu.Open(anchor);
+		return await tcs.Task;
 	}
 
 	private void OnDragOver(object? sender, DragEventArgs e)
 	{
 		var target = DropTargetFolder(e.Source);
-		if (_tab is null || target is null || GetDroppedPaths(e.Data).Count == 0)
+		var paths = target is null ? [] : DragDropHelper.GetPaths(e.DataTransfer);
+		if (_tab is null || target is null || paths.Count == 0 || paths.Contains(target))
 		{
 			e.DragEffects = DragDropEffects.None;
 			return;
 		}
-		e.DragEffects = e.KeyModifiers.HasFlag(KeyModifiers.Control) ? DragDropEffects.Copy : DragDropEffects.Move;
+		e.DragEffects = EffectFor(e.KeyModifiers, paths, target);
 	}
 
 	private string? DropTargetFolder(object? source)
@@ -317,13 +369,16 @@ public partial class ShellView : UserControl
 	private async void OnDrop(object? sender, DragEventArgs e)
 	{
 		var target = DropTargetFolder(e.Source);
-		var paths = GetDroppedPaths(e.Data);
+		var paths = DragDropHelper.GetPaths(e.DataTransfer);
 		if (_tab is null || target is null || paths.Count == 0)
 			return;
 		if (paths.Contains(target))
 			return;
 		e.Handled = true;
-		await _tab.DropAsync(paths, target, e.KeyModifiers.HasFlag(KeyModifiers.Control));
+		var tab = _tab;
+		var mode = await ChooseDropModeAsync(ActiveList, e.KeyModifiers, _dragSourceRightButton);
+		if (mode is { } m)
+			await tab.DropAsync(paths, target, m);
 	}
 
 	// ---------------- Details header ----------------
@@ -490,7 +545,7 @@ public partial class ShellView : UserControl
 		{
 			items.Add(Item(Loc.Get("Paste", "Paste"), Symbol.ClipboardPaste, tab.PasteCommand, gesture: "Ctrl+V"));
 			items.Add(Sub(Loc.Get("BaseLayoutContextFlyoutNew.Label", "New"), Symbol.Add,
-				Item(Loc.Get("Folder", "Folder"), Symbol.Folder, tab.NewFolderCommand, gesture: "Ctrl+Shift+N", iconBrush: new SolidColorBrush(Color.Parse("#FFC83D"))),
+				Item(Loc.Get("Folder", "Folder"), Symbol.Folder, tab.NewFolderCommand, gesture: "Ctrl+Shift+N", iconBrush: new ImmutableSolidColorBrush(Color.Parse("#FFC83D"))),
 				Item(Loc.Get("File", "File"), Symbol.DocumentAdd, tab.NewFileCommand)));
 			items.Add(Separator());
 		}

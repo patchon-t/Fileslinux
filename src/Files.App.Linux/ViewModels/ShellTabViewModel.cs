@@ -1009,19 +1009,37 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 	}
 
 	/// <summary>Handles files dropped onto the layout or onto a folder item.</summary>
-	public async Task DropAsync(IReadOnlyList<string> paths, string? targetFolder, bool copy)
+	public async Task DropAsync(IReadOnlyList<string> paths, string? targetFolder, DropMode mode = DropMode.Auto)
 	{
 		var dest = targetFolder ?? (IsFolder && !IsSearchResults ? CurrentPath : null);
 		if (dest is null || paths.Count == 0)
 			return;
-		if (paths.All(p => Path.GetDirectoryName(p) == dest))
+		var resolved = ResolveDropMode(mode, paths, dest);
+		// Moving items into the folder they are already in does nothing; copying them there makes duplicates.
+		if (resolved == DropMode.Move && paths.All(p => Path.GetDirectoryName(p) == dest))
 			return;
+		if (paths.Any(p => dest == p || dest.StartsWith(p.TrimEnd('/') + "/", StringComparison.Ordinal)))
+			return; // A folder can't be moved or copied into itself.
 
-		// Default: move within the same drive, copy across drives.
-		bool move = !copy && paths.All(p => MountService.GetMountPoint(p) == MountService.GetMountPoint(dest));
-		var created = await _main.TransferAsync(paths, dest, move);
+		var created = await _main.TransferAsync(paths, dest, resolved == DropMode.Move);
 		if (dest == CurrentPath)
 			SelectAfterRefresh(created);
+	}
+
+	/// <summary>
+	/// Resolves <see cref="DropMode.Auto"/> with the "drag and drop" setting. Automatic moves within the same drive and copies across drives
+	/// (as in File Explorer).
+	/// </summary>
+	public static DropMode ResolveDropMode(DropMode mode, IReadOnlyList<string> paths, string dest)
+	{
+		if (mode != DropMode.Auto)
+			return mode;
+		return SettingsService.Current.DragDropAction switch
+		{
+			DragDropAction.Move => DropMode.Move,
+			DragDropAction.Copy => DropMode.Copy,
+			_ => paths.All(p => MountService.GetMountPoint(p) == MountService.GetMountPoint(dest)) ? DropMode.Move : DropMode.Copy,
+		};
 	}
 
 	public void Dispose()

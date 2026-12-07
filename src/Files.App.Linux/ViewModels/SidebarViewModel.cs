@@ -3,6 +3,7 @@
 
 using System.Collections.ObjectModel;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Files.App.Linux.Models;
@@ -13,15 +14,15 @@ namespace Files.App.Linux.ViewModels;
 
 public sealed partial class SidebarViewModel : ObservableObject
 {
-	private static readonly IBrush AccentFolder = new SolidColorBrush(Color.Parse("#FFC83D"));
-	private static readonly IBrush DesktopBrush = new SolidColorBrush(Color.Parse("#3A96DD"));
-	private static readonly IBrush DownloadsBrush = new SolidColorBrush(Color.Parse("#2EA043"));
-	private static readonly IBrush DocumentsBrush = new SolidColorBrush(Color.Parse("#5B8DEF"));
-	private static readonly IBrush PicturesBrush = new SolidColorBrush(Color.Parse("#2E9BD6"));
-	private static readonly IBrush MusicBrush = new SolidColorBrush(Color.Parse("#E3008C"));
-	private static readonly IBrush VideosBrush = new SolidColorBrush(Color.Parse("#8764B8"));
-	private static readonly IBrush DriveBrush = new SolidColorBrush(Color.Parse("#7A7A7A"));
-	private static readonly IBrush HomeBrush = new SolidColorBrush(Color.Parse("#E8A33D"));
+	private static readonly IBrush AccentFolder = new ImmutableSolidColorBrush(Color.Parse("#FFC83D"));
+	private static readonly IBrush DesktopBrush = new ImmutableSolidColorBrush(Color.Parse("#3A96DD"));
+	private static readonly IBrush DownloadsBrush = new ImmutableSolidColorBrush(Color.Parse("#2EA043"));
+	private static readonly IBrush DocumentsBrush = new ImmutableSolidColorBrush(Color.Parse("#5B8DEF"));
+	private static readonly IBrush PicturesBrush = new ImmutableSolidColorBrush(Color.Parse("#2E9BD6"));
+	private static readonly IBrush MusicBrush = new ImmutableSolidColorBrush(Color.Parse("#E3008C"));
+	private static readonly IBrush VideosBrush = new ImmutableSolidColorBrush(Color.Parse("#8764B8"));
+	private static readonly IBrush DriveBrush = new ImmutableSolidColorBrush(Color.Parse("#7A7A7A"));
+	private static readonly IBrush HomeBrush = new ImmutableSolidColorBrush(Color.Parse("#E8A33D"));
 
 	private string _mountSignature = string.Empty;
 	private readonly DispatcherTimer? _timer;

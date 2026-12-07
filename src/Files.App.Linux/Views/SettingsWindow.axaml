@@ -77,7 +77,7 @@
 			BorderThickness="1,1,0,0"
 			CornerRadius="8,0,0,0">
 			<ScrollViewer>
-				<Panel Margin="24,20,24,24">
+				<Panel x:Name="Pages" Margin="24,20,24,24">
 
 					<!--  General  -->
 					<StackPanel IsVisible="{Binding Page, Converter={x:Static conv:EqualsConverter.Instance}, ConverterParameter=0}" Spacing="6">
@@ -161,12 +161,99 @@
 							</Grid>
 						</Border>
 						<Border Classes="setting">
+							<StackPanel Spacing="10">
+								<Grid ColumnDefinitions="Auto,*,Auto">
+									<ic:SymbolIcon Symbol="Icons" />
+									<StackPanel Grid.Column="1" VerticalAlignment="Center">
+										<TextBlock Text="{v:Loc Icons, Icons}" />
+										<TextBlock
+											Classes="secondary"
+											FontSize="12"
+											Text="{v:Loc IconsDescription, Use the icons of your desktop or any installed icon theme or your own icon pack}"
+											TextWrapping="Wrap" />
+									</StackPanel>
+									<ComboBox
+										x:Name="IconStyleBox"
+										Grid.Column="2"
+										MinWidth="240"
+										ItemsSource="{Binding IconStyles}"
+										SelectedItem="{Binding SelectedIconStyle}" />
+								</Grid>
+								<WrapPanel Margin="36,0,0,0" Orientation="Horizontal">
+									<Button
+										x:Name="ImportIconPackButton"
+										Margin="0,0,8,6"
+										Content="{v:Loc ImportIconPack, Import icon pack...}" />
+									<Button
+										Margin="0,0,8,6"
+										Command="{Binding CreateExampleIconPackCommand}"
+										Content="{v:Loc CreateExampleIconPack, Create example pack}" />
+									<Button
+										Margin="0,0,8,6"
+										Command="{Binding OpenIconPacksFolderCommand}"
+										Content="{v:Loc OpenIconPacksFolder, Open icon packs folder}" />
+									<Button
+										Margin="0,0,8,6"
+										Command="{Binding ReloadIconsCommand}"
+										Content="{v:Loc ReloadIcons, Reload}" />
+									<Button
+										Margin="0,0,8,6"
+										Classes="accent"
+										Command="{Binding UseIconPackForAllAppsCommand}"
+										Content="{v:Loc UseIconPackForAllApps, Use for all apps}"
+										IsVisible="{Binding IsPackSelected}"
+										ToolTip.Tip="{v:Loc UseIconPackForAllAppsTip, Installs this pack as a system icon theme so other apps can use it too}" />
+								</WrapPanel>
+								<TextBlock
+									Margin="36,0,0,0"
+									Classes="secondary"
+									FontSize="12"
+									IsVisible="{Binding IconMessage, Converter={x:Static ObjectConverters.IsNotNull}}"
+									Text="{Binding IconMessage}"
+									TextWrapping="Wrap" />
+							</StackPanel>
+						</Border>
+						<Border Classes="setting">
+							<Grid ColumnDefinitions="Auto,*,Auto">
+								<ic:SymbolIcon Symbol="Window" />
+								<StackPanel Grid.Column="1" VerticalAlignment="Center">
+									<TextBlock Text="{v:Loc UseSystemTitleBar, Use the system title bar}" />
+									<TextBlock
+										Classes="secondary"
+										FontSize="12"
+										Text="{v:Loc UseSystemTitleBarDescription, Off: tabs share the title bar like Files on Windows}" />
+								</StackPanel>
+								<ToggleSwitch
+									Grid.Column="2"
+									IsChecked="{Binding UseSystemTitleBar}"
+									OffContent=""
+									OnContent="" />
+							</Grid>
+						</Border>
+						<Border Classes="setting">
+							<Grid ColumnDefinitions="Auto,*,Auto">
+								<ic:SymbolIcon Symbol="Sparkle" />
+								<StackPanel Grid.Column="1" VerticalAlignment="Center">
+									<TextBlock Text="{v:Loc Animations, Animations}" />
+									<TextBlock
+										Classes="secondary"
+										FontSize="12"
+										Text="{v:Loc AnimationsDescription, Windows-style motion for folders and menus and dialogs}" />
+								</StackPanel>
+								<ToggleSwitch
+									Grid.Column="2"
+									IsChecked="{Binding EnableAnimations}"
+									OffContent=""
+									OnContent="" />
+							</Grid>
+						</Border>
+						<Border Classes="setting">
 							<Grid ColumnDefinitions="Auto,*,Auto">
 								<ic:SymbolIcon Symbol="Grid" />
 								<TextBlock
 									Grid.Column="1"
 									VerticalAlignment="Center"
-									Text="{v:Loc DefaultLayout, Default layout}" />
+									Text="{v:Loc DefaultLayoutForNewFolders, Default layout (folders you have not changed)}" />
 								<ComboBox
 									Grid.Column="2"
 									ItemsSource="{Binding Layouts}"
@@ -246,6 +333,22 @@
 									IsChecked="{Binding FoldersFirst}"
 									OffContent=""
 									OnContent="" />
+							</Grid>
+						</Border>
+						<Border Classes="setting">
+							<Grid ColumnDefinitions="Auto,*,Auto">
+								<ic:SymbolIcon Symbol="ArrowReset" />
+								<StackPanel Grid.Column="1" VerticalAlignment="Center">
+									<TextBlock Text="{v:Loc ResetFolderViews, Reset folder views}" />
+									<TextBlock
+										Classes="secondary"
+										FontSize="12"
+										Text="{v:Loc ResetFolderViewsDescription, Each folder remembers its own layout and sort. This sets them all back to the default.}" />
+								</StackPanel>
+								<Button
+									Grid.Column="2"
+									Command="{Binding ResetFolderViewsCommand}"
+									Content="{v:Loc Reset, Reset}" />
 							</Grid>
 						</Border>
 					</StackPanel>

@@ -78,6 +78,8 @@ public sealed class AppSettings
 	public bool WindowMaximized { get; set; }
 	public DragDropAction DragDropAction { get; set; } = DragDropAction.Automatic;
 	public bool EnableAnimations { get; set; }
+	/// <summary>Use the window manager's title bar instead of the app's own (with rounded corners).</summary>
+	public bool UseSystemTitleBar { get; set; }
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]

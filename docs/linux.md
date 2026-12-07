@@ -43,18 +43,19 @@ Set `FILES_SCREENSHOT_DIR=/some/folder` when running the tests to save screensho
 
 | Area | What works |
 | --- | --- |
-| Window | Tabs (new, close, duplicate, reopen closed, close others/to the right, middle-click to open in a new tab), multiple windows, session restore |
+| Window | Tabs (new, close, duplicate, reopen closed, close others/to the right, middle-click to open in a new tab), multiple windows, session restore, Windows 11 style title bar in the tab strip with rounded corners (needs a compositor; Settings > Appearance > "Use the system title bar" switches back to the window manager's), layout adapts to narrow windows (the sidebar hides itself, toolbar labels collapse) |
 | Navigation | Back/forward (with history menus), up, refresh, breadcrumb bar with sub-folder menus, editable path bar with Tab completion (`~` supported), mouse back/forward buttons |
-| Sidebar | Home, pinned folders (pin/unpin/reorder), Trash, drives with free space (auto-updates when USB drives are plugged in), eject removable drives, collapsible sections, drag and drop onto items |
+| Sidebar | Home, pinned folders (pin/unpin/reorder), Trash, drives with free space (auto-updates when USB drives are plugged in; free space refreshes every minute and after copy/move), eject removable drives, collapsible sections, drag and drop onto items |
 | Home page | Quick access, drives with usage bars, recent files (shared with GTK apps) |
 | Layouts | Details (sortable, resizable columns), List, Grid (small/medium/large) with image thumbnails |
-| Files | Open, open with (installed apps from `.desktop` files), cut/copy/paste (also published to the system clipboard in the `x-special/gnome-copied-files` and `text/uri-list` formats other file managers use), rename, new folder/file, delete to trash or permanently, drag and drop (move within a drive, copy across drives, Ctrl to copy), compress to ZIP, extract ZIP/TAR/TAR.GZ, copy path, open in terminal |
+| Icons | Files show the icon of the app that opens them, as on Windows (the default app from `mimeapps.list`/`xdg-mime`, its icon from your icon theme, PNG or SVG); otherwise the theme's icon for the file type |
+| Files | Open, open with (installed apps from `.desktop` files), cut/copy/paste (also published to the system clipboard in the `x-special/gnome-copied-files` and `text/uri-list` formats other file managers use), rename, new folder/file, delete to trash or permanently, drag and drop of one or many files, within Files and to/from other apps (XDND): move within a drive and copy across drives by default, Shift to move, Ctrl to copy, drag with the right mouse button for a "Copy here / Move here" menu; the default can be changed in Settings, compress to ZIP, extract ZIP/TAR/TAR.GZ, copy path, open in terminal |
 | Trash | freedesktop.org Trash spec (same trash as GNOME/KDE/XFCE, including trash folders on other drives), restore, restore all, empty |
 | Search | Recursive search from the current folder, with `*`/`?` wildcards |
 | Details pane | Preview of images and text files, file details |
 | Properties | Size (with folder contents count), dates, symlink target, owner/group, editable permissions |
 | Status center | Progress for copy/move/delete/compress/extract, with cancel |
-| Settings | Theme (system/light/dark), language (all Windows translations), startup behavior, default layout, hidden files, file extensions, thumbnails, delete confirmation, folders first, terminal command |
+| Settings | Theme (system/light/dark), language (all Windows translations), startup behavior, default layout, system or app title bar, animations (off by default), hidden files, file extensions, thumbnails, delete confirmation, folders first, drag and drop action, terminal command |
 
 ### Keyboard shortcuts
 

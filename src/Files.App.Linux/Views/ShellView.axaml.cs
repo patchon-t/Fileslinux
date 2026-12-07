@@ -31,7 +31,6 @@ public partial class ShellView : UserControl
 	private Point? _dragStart;
 	private PointerPressedEventArgs? _dragPressArgs;
 	private bool _dragWithRightButton;
-	private static bool _dragSourceRightButton;
 	private FileItem? _pendingSingleSelect;
 	private string _typeAhead = string.Empty;
 	private long _typeAheadTime;
@@ -68,6 +67,21 @@ public partial class ShellView : UserControl
 		};
 		InfoPane.Width = SettingsService.Current.InfoPaneWidth;
 		BuildHeader();
+		SizeChanged += (_, e) => UpdateResponsiveClasses(e.NewSize.Width);
+	}
+
+	/// <summary>Toolbar width below which button labels are hidden.</summary>
+	public const double CompactWidth = 720;
+
+	/// <summary>Toolbar width below which the Sort and Layout buttons are hidden (they stay in the context menu and status bar).</summary>
+	public const double NarrowWidth = 460;
+
+	private void UpdateResponsiveClasses(double width)
+	{
+		Classes.Set("compact", width < CompactWidth);
+		Classes.Set("narrow", width < NarrowWidth);
+		// The details pane must leave room for the file list.
+		InfoPane.MaxWidth = Math.Max(180, width * 0.45);
 	}
 
 	private IEnumerable<ListBox> AllLists => [DetailsList, ListList, GridList];
@@ -298,19 +312,14 @@ public partial class ShellView : UserControl
 		if (paths.Count == 0)
 			return;
 
-		_dragSourceRightButton = _dragWithRightButton;
 		try
 		{
-			using var data = await DragDropHelper.CreateAsync(TopLevel.GetTopLevel(this), paths);
+			using var data = await DragDropHelper.CreateAsync(TopLevel.GetTopLevel(this), paths, ask: _dragWithRightButton);
 			await DragDrop.DoDragDropAsync(pressArgs, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
 		}
 		catch
 		{
 			// Drag and drop is not available on this platform.
-		}
-		finally
-		{
-			_dragSourceRightButton = false;
 		}
 	}
 
@@ -376,7 +385,7 @@ public partial class ShellView : UserControl
 			return;
 		e.Handled = true;
 		var tab = _tab;
-		var mode = await ChooseDropModeAsync(ActiveList, e.KeyModifiers, _dragSourceRightButton);
+		var mode = await ChooseDropModeAsync(ActiveList, e.KeyModifiers, DragDropHelper.IsAskDrag(e.DataTransfer));
 		if (mode is { } m)
 			await tab.DropAsync(paths, target, m);
 	}

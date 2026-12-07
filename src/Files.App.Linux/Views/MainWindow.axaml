@@ -16,6 +16,12 @@
 	Background="{DynamicResource App.Theme.WindowBrush}"
 	Icon="/Assets/files.png">
 
+	<!--  Window frame. With the app's own title bar (default) it has Windows 11 style rounded corners.  -->
+	<Border
+		x:Name="WindowFrame"
+		Background="{DynamicResource App.Theme.WindowBrush}"
+		BorderBrush="{DynamicResource App.Theme.WindowBorderBrush}"
+		ClipToBounds="True">
 	<Panel>
 		<Grid RowDefinitions="Auto,Auto,*">
 
@@ -24,7 +30,12 @@
 				x:Name="TabBar"
 				Height="40"
 				Background="{DynamicResource App.Theme.WindowBrush}"
-				ColumnDefinitions="Auto,Auto,*">
+				ColumnDefinitions="Auto,Auto,*,Auto">
+				<!--  The empty part of the tab strip is the title bar: drag to move, double-click to maximize.  -->
+				<Border
+					x:Name="TitleBarDragArea"
+					Grid.ColumnSpan="4"
+					Background="Transparent" />
 				<ScrollViewer
 					x:Name="TabScroller"
 					HorizontalScrollBarVisibility="Hidden"
@@ -103,6 +114,23 @@
 					ToolTip.Tip="{v:Loc NewTab, New tab}">
 					<ic:SymbolIcon FontSize="16" Symbol="Add" />
 				</Button>
+				<!--  Minimize / maximize / close, shown when the app draws its own title bar  -->
+				<StackPanel
+					x:Name="CaptionButtons"
+					Grid.Column="3"
+					VerticalAlignment="Top"
+					IsVisible="False"
+					Orientation="Horizontal">
+					<Button x:Name="MinimizeButton" Classes="caption" ToolTip.Tip="{v:Loc Minimize, Minimize}">
+						<ic:SymbolIcon FontSize="14" Symbol="Subtract" />
+					</Button>
+					<Button x:Name="MaximizeButton" Classes="caption" ToolTip.Tip="{v:Loc Maximize, Maximize}">
+						<ic:SymbolIcon x:Name="MaximizeIcon" FontSize="13" Symbol="Maximize" />
+					</Button>
+					<Button x:Name="CloseButton" Classes="caption close" ToolTip.Tip="{v:Loc Close, Close}">
+						<ic:SymbolIcon FontSize="15" Symbol="Dismiss" />
+					</Button>
+				</StackPanel>
 			</Grid>
 
 			<!--  Address bar (navigation toolbar)  -->
@@ -284,7 +312,7 @@
 					x:Name="SidebarList"
 					Padding="4,0,4,8"
 					Classes="subtle sidebar"
-					IsVisible="{Binding IsSidebarOpen}"
+					IsVisible="{Binding IsSidebarVisible}"
 					ItemsSource="{Binding Sidebar.Items}"
 					SelectedItem="{Binding Sidebar.SelectedItem, Mode=OneWay}"
 					SelectionMode="Single">
@@ -359,7 +387,7 @@
 					Grid.Column="1"
 					Width="4"
 					Classes="thin"
-					IsVisible="{Binding IsSidebarOpen}"
+					IsVisible="{Binding IsSidebarVisible}"
 					ResizeDirection="Columns" />
 
 				<Border
@@ -392,5 +420,18 @@
 				ClipToBounds="True"
 				CornerRadius="8" />
 		</Panel>
+
+		<!--  Resize edges for the app's own title bar  -->
+		<Panel x:Name="ResizeGrips" IsVisible="False">
+			<Border Height="6" VerticalAlignment="Top" Background="Transparent" Cursor="TopSide" Tag="North" />
+			<Border Height="6" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomSide" Tag="South" />
+			<Border Width="6" HorizontalAlignment="Left" Background="Transparent" Cursor="LeftSide" Tag="West" />
+			<Border Width="6" HorizontalAlignment="Right" Background="Transparent" Cursor="RightSide" Tag="East" />
+			<Border Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" Cursor="TopLeftCorner" Tag="NorthWest" />
+			<Border Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent" Cursor="TopRightCorner" Tag="NorthEast" />
+			<Border Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomLeftCorner" Tag="SouthWest" />
+			<Border Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomRightCorner" Tag="SouthEast" />
+		</Panel>
 	</Panel>
+	</Border>
 </Window>

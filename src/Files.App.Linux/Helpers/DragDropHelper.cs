@@ -20,8 +20,11 @@ public static class DragDropHelper
 
 	private static readonly DataFormat<byte[]> GnomeIcons = DataFormat.CreateBytesPlatformFormat("x-special/gnome-icon-list");
 
+	/// <summary>Marks a drag made with the right mouse button, so the Files window that receives it asks whether to copy or move.</summary>
+	private static readonly DataFormat<byte[]> AskFormat = DataFormat.CreateBytesPlatformFormat("application/x-files-app-drag-ask");
+
 	/// <summary>Creates the payload for a drag that starts in the app: one item per file, so other apps receive every file.</summary>
-	public static async Task<DataTransfer> CreateAsync(TopLevel? topLevel, IReadOnlyList<string> paths)
+	public static async Task<DataTransfer> CreateAsync(TopLevel? topLevel, IReadOnlyList<string> paths, bool ask = false)
 	{
 		var data = new DataTransfer();
 		var storage = topLevel?.StorageProvider;
@@ -32,6 +35,8 @@ public static class DragDropHelper
 			if (first)
 			{
 				item.Set(InternalPaths, paths.ToArray());
+				if (ask)
+					item.Set(AskFormat, [1]);
 				first = false;
 			}
 			IStorageItem? storageItem = null;
@@ -101,6 +106,19 @@ public static class DragDropHelper
 			}
 		}
 		return result.Distinct().ToList();
+	}
+
+	/// <summary>True when the drag was made with the right mouse button (in this or another Files window).</summary>
+	public static bool IsAskDrag(IDataTransfer data)
+	{
+		try
+		{
+			return data.Contains(AskFormat);
+		}
+		catch
+		{
+			return false;
+		}
 	}
 
 	public static bool HasPaths(IDataTransfer data)

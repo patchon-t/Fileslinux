@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Files.App.Linux.Helpers;
@@ -22,6 +23,78 @@ public partial class MainWindow : Window
 
 	private void OnAnimationsChanged(object? sender, EventArgs e) => ApplyAnimationsSetting();
 
+	// ---------------- Title bar ----------------
+
+	/// <summary>Corner radius of the window, as on Windows 11.</summary>
+	public const double WindowCornerRadius = 8;
+
+	/// <summary>True when the app draws its own title bar (the default) rather than the window manager.</summary>
+	public bool UsesCustomTitleBar { get; private set; }
+
+	private void SetupTitleBar()
+	{
+		UsesCustomTitleBar = !SettingsService.Current.UseSystemTitleBar
+			&& Environment.GetEnvironmentVariable("FILES_SYSTEM_TITLEBAR") != "1";
+		if (!UsesCustomTitleBar)
+			return;
+
+		WindowDecorations = WindowDecorations.None;
+		// A transparent window lets the frame's corners be rounded; without a compositor they stay square.
+		TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
+		Background = Brushes.Transparent;
+		CaptionButtons.IsVisible = true;
+
+		TitleBarDragArea.PointerPressed += (_, e) =>
+		{
+			if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+				return;
+			if (e.ClickCount == 2)
+				ToggleMaximize();
+			else
+				BeginMoveDrag(e);
+			e.Handled = true;
+		};
+		MinimizeButton.Click += (_, _) => WindowState = WindowState.Minimized;
+		MaximizeButton.Click += (_, _) => ToggleMaximize();
+		CloseButton.Click += (_, _) => Close();
+
+		foreach (var grip in ResizeGrips.Children.OfType<Border>())
+		{
+			var edge = Enum.Parse<WindowEdge>((string)grip.Tag!);
+			grip.PointerPressed += (_, e) =>
+			{
+				if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && WindowState == WindowState.Normal)
+				{
+					BeginResizeDrag(edge, e);
+					e.Handled = true;
+				}
+			};
+		}
+
+		PropertyChanged += (_, e) =>
+		{
+			if (e.Property == WindowStateProperty || e.Property == ActualTransparencyLevelProperty)
+				UpdateFrame();
+		};
+		UpdateFrame();
+	}
+
+	private void ToggleMaximize() => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+	/// <summary>Rounded corners and a thin border while the window floats; square and borderless when maximized or full screen.</summary>
+	private void UpdateFrame()
+	{
+		if (!UsesCustomTitleBar)
+			return;
+		var floating = WindowState == WindowState.Normal;
+		var transparent = ActualTransparencyLevel == WindowTransparencyLevel.Transparent;
+		WindowFrame.CornerRadius = new CornerRadius(floating && transparent ? WindowCornerRadius : 0);
+		WindowFrame.BorderThickness = new Thickness(floating ? 1 : 0);
+		ResizeGrips.IsVisible = floating;
+		MaximizeIcon.Symbol = WindowState == WindowState.Maximized ? Symbol.SquareMultiple : Symbol.Maximize;
+		ToolTip.SetTip(MaximizeButton, WindowState == WindowState.Maximized ? Loc.Get("Restore", "Restore") : Loc.Get("Maximize", "Maximize"));
+	}
+
 	/// <summary>Animations are off by default; the "noanimations" class removes transitions and scroll inertia.</summary>
 	private void ApplyAnimationsSetting() => Classes.Set("noanimations", !SettingsService.Current.EnableAnimations);
 
@@ -36,6 +109,8 @@ public partial class MainWindow : Window
 			WindowState = WindowState.Maximized;
 		ContentGrid.ColumnDefinitions[0].Width = new GridLength(s.SidebarWidth);
 		ApplyAnimationsSetting();
+		SizeChanged += (_, e) => UpdateResponsiveLayout(e.NewSize.Width);
+		SetupTitleBar();
 		SettingsViewModel.AnimationsChanged += OnAnimationsChanged;
 		Closed += (_, _) => SettingsViewModel.AnimationsChanged -= OnAnimationsChanged;
 
@@ -92,7 +167,7 @@ public partial class MainWindow : Window
 
 	private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
 	{
-		if (e.PropertyName == nameof(MainWindowViewModel.IsSidebarOpen))
+		if (e.PropertyName is nameof(MainWindowViewModel.IsSidebarOpen) or nameof(MainWindowViewModel.IsSidebarVisible))
 			UpdateSidebarColumn();
 		else if (e.PropertyName == nameof(MainWindowViewModel.SelectedTab))
 		{
@@ -111,7 +186,31 @@ public partial class MainWindow : Window
 	{
 		if (_vm is null)
 			return;
-		ContentGrid.ColumnDefinitions[0].Width = _vm.IsSidebarOpen ? new GridLength(Math.Max(160, SettingsService.Current.SidebarWidth)) : new GridLength(0);
+		var width = Math.Max(160, SettingsService.Current.SidebarWidth);
+		// Never let the sidebar take more than ~40% of the window.
+		if (Bounds.Width > 0)
+			width = Math.Min(width, Math.Max(160, Bounds.Width * 0.4));
+		ContentGrid.ColumnDefinitions[0].Width = _vm.IsSidebarVisible ? new GridLength(width) : new GridLength(0);
+	}
+
+	/// <summary>Window width below which the sidebar hides itself (the toggle button still shows it).</summary>
+	public const double SidebarAutoHideWidth = 760;
+
+	private bool _wasNarrow;
+
+	private void UpdateResponsiveLayout(double width)
+	{
+		if (_vm is not null)
+		{
+			var narrow = width < SidebarAutoHideWidth;
+			if (narrow != _wasNarrow)
+			{
+				_wasNarrow = narrow;
+				_vm.IsSidebarAutoHidden = narrow;
+			}
+		}
+		SearchBox.Width = Math.Clamp(width * 0.22, 120, 260);
+		UpdateSidebarColumn();
 	}
 
 	private void SaveWindowState()
@@ -416,7 +515,7 @@ public partial class MainWindow : Window
 			_vm.RefreshAll();
 			return;
 		}
-		if (Tab is { } tab && await ShellView.ChooseDropModeAsync(SidebarList, e.KeyModifiers, rightButtonDrag: false) is { } mode)
+		if (Tab is { } tab && await ShellView.ChooseDropModeAsync(SidebarList, e.KeyModifiers, DragDropHelper.IsAskDrag(e.DataTransfer)) is { } mode)
 			await tab.DropAsync(paths, item.Path, mode);
 	}
 

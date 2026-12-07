@@ -88,6 +88,9 @@ public static class LauncherService
 
 	private static List<DesktopApp>? _apps;
 
+	/// <summary>Forgets the installed apps so they are read again (tests, or after apps were installed).</summary>
+	internal static void ResetInstalledApps() => _apps = null;
+
 	public static IReadOnlyList<DesktopApp> GetInstalledApps()
 	{
 		if (_apps is not null)

@@ -47,7 +47,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
 		DragDropActions =
 		[
-			new(DragDropAction.Automatic, Loc.Get("DragDropAutomatic", "Move on the same drive, copy to other drives")),
+			new(DragDropAction.Automatic, Loc.Get("DragDropAutomatic", "Automatic")),
 			new(DragDropAction.Move, Loc.Get("DragDropAlwaysMove", "Always move")),
 			new(DragDropAction.Copy, Loc.Get("DragDropAlwaysCopy", "Always copy")),
 			new(DragDropAction.Ask, Loc.Get("DragDropAsk", "Ask every time")),
@@ -73,6 +73,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 		SelectedLayout = Layouts.First(t => t.Value == _s.DefaultLayout);
 		SelectedDragDropAction = DragDropActions.FirstOrDefault(t => t.Value == _s.DragDropAction) ?? DragDropActions[0];
 		EnableAnimations = _s.EnableAnimations;
+		UseSystemTitleBar = _s.UseSystemTitleBar;
 		SelectedLanguage = Languages.FirstOrDefault(l => l.Code == _s.Language) ?? Languages[0];
 		ShowHiddenItems = _s.ShowHiddenItems;
 		ShowFileExtensions = _s.ShowFileExtensions;
@@ -93,6 +94,21 @@ public sealed partial class SettingsViewModel : ObservableObject
 
 	[ObservableProperty]
 	public partial bool EnableAnimations { get; set; }
+
+	[ObservableProperty]
+	public partial bool UseSystemTitleBar { get; set; }
+
+	partial void OnUseSystemTitleBarChanged(bool value)
+	{
+		if (_s.UseSystemTitleBar == value)
+			return;
+		_s.UseSystemTitleBar = value;
+		TitleBarRestartRequired = true;
+		SettingsService.Save();
+	}
+
+	[ObservableProperty]
+	public partial bool TitleBarRestartRequired { get; set; }
 
 	public List<EnumOption<LayoutMode>> Layouts { get; }
 

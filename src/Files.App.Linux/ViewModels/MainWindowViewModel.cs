@@ -68,6 +68,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
 	partial void OnIsSidebarOpenChanged(bool value)
 	{
+		OnPropertyChanged(nameof(IsSidebarVisible));
 		SettingsService.Current.IsSidebarOpen = value;
 		SettingsService.Save();
 	}
@@ -199,7 +200,24 @@ public sealed partial class MainWindowViewModel : ObservableObject
 	}
 
 	[RelayCommand]
-	private void ToggleSidebar() => IsSidebarOpen = !IsSidebarOpen;
+	private void ToggleSidebar()
+	{
+		if (IsSidebarAutoHidden)
+		{
+			// The window is narrow: show the sidebar anyway, as the user asked for it.
+			IsSidebarAutoHidden = false;
+			IsSidebarOpen = true;
+			return;
+		}
+		IsSidebarOpen = !IsSidebarOpen;
+	}
+
+	/// <summary>Set by the window when it is too narrow for the sidebar; doesn't change the saved setting.</summary>
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(IsSidebarVisible))]
+	public partial bool IsSidebarAutoHidden { get; set; }
+
+	public bool IsSidebarVisible => IsSidebarOpen && !IsSidebarAutoHidden;
 
 	[RelayCommand]
 	private void ToggleInfoPane() => IsInfoPaneOpen = !IsInfoPaneOpen;

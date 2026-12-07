@@ -19,7 +19,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 		Sidebar.DrivesChanged += (_, _) =>
 		{
 			foreach (var tab in Tabs.Where(t => t.IsHome))
-				tab.Home.Load(Sidebar);
+				tab.Home.UpdateDrives(Sidebar);
 		};
 		IsSidebarOpen = SettingsService.Current.IsSidebarOpen;
 		IsInfoPaneOpen = SettingsService.Current.ShowInfoPane;
@@ -298,6 +298,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
 			Operations.Complete(op, ex.Message);
 			await Dialogs.ShowErrorAsync(title, ex.Message);
 			return [];
+		}
+		finally
+		{
+			// Copies and moves change free space; don't wait for the next periodic refresh.
+			_ = Sidebar.CheckMountsAsync(refreshSpace: true);
 		}
 	}
 

@@ -173,11 +173,38 @@
 									SelectedItem="{Binding SelectedLayout}" />
 							</Grid>
 						</Border>
+						<Border Classes="setting">
+							<Grid ColumnDefinitions="Auto,*,Auto">
+								<ic:SymbolIcon Symbol="Sparkle" />
+								<StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+									<TextBlock Text="{v:Loc Animations, Animations}" />
+									<TextBlock Classes="secondary" FontSize="12" Text="Animate lists and controls (scroll inertia, transitions)" TextWrapping="Wrap" />
+								</StackPanel>
+								<ToggleSwitch
+									Grid.Column="2"
+									IsChecked="{Binding EnableAnimations}"
+									OffContent=""
+									OnContent="" />
+							</Grid>
+						</Border>
 					</StackPanel>
 
 					<!--  Files & folders  -->
 					<StackPanel IsVisible="{Binding Page, Converter={x:Static conv:EqualsConverter.Instance}, ConverterParameter=2}" Spacing="6">
 						<TextBlock Margin="0,0,0,12" Classes="title" Text="{v:Loc FilesAndFolders, Files &amp; folders}" />
+						<Border Classes="setting">
+							<Grid ColumnDefinitions="Auto,*,Auto">
+								<ic:SymbolIcon Symbol="ArrowMove" />
+								<StackPanel Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center" Spacing="2">
+									<TextBlock Text="{v:Loc DragAndDrop, Drag and drop}" />
+									<TextBlock Classes="secondary" FontSize="12" Text="Hold Shift to move, Ctrl to copy, or drag with the right mouse button to choose" TextWrapping="Wrap" />
+								</StackPanel>
+								<ComboBox
+									Grid.Column="2"
+									ItemsSource="{Binding DragDropActions}"
+									SelectedItem="{Binding SelectedDragDropAction}" />
+							</Grid>
+						</Border>
 						<Border Classes="setting">
 							<Grid ColumnDefinitions="Auto,*,Auto">
 								<ic:SymbolIcon Symbol="Eye" />

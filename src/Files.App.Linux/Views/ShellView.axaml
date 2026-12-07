@@ -350,10 +350,12 @@
 								Width="{Binding $parent[v:ShellView].((vm:ShellTabViewModel)DataContext).GridItemWidth, FallbackValue=128}"
 								Height="{Binding $parent[v:ShellView].((vm:ShellTabViewModel)DataContext).GridItemHeight, FallbackValue=132}"
 								Background="Transparent"
-								RowDefinitions="*,Auto">
+								RowDefinitions="Auto,*">
+								<!--  The icon row has a fixed height so icons line up whether the name takes one line or two.  -->
 								<c:ItemIcon
 									Margin="0,8,0,4"
-									VerticalAlignment="Bottom"
+									HorizontalAlignment="Center"
+									VerticalAlignment="Top"
 									IconSize="{Binding $parent[v:ShellView].((vm:ShellTabViewModel)DataContext).GridIconSize, FallbackValue=80}"
 									Item="{Binding}" />
 								<TextBlock
@@ -361,6 +363,7 @@
 									MaxHeight="36"
 									Margin="6,0,6,6"
 									HorizontalAlignment="Center"
+									VerticalAlignment="Top"
 									FontSize="12"
 									Text="{Binding DisplayName}"
 									TextAlignment="Center"

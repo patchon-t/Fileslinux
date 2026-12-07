@@ -24,8 +24,13 @@ public sealed partial class SidebarViewModel : ObservableObject
 	private static readonly IBrush DriveBrush = new ImmutableSolidColorBrush(Color.Parse("#7A7A7A"));
 	private static readonly IBrush HomeBrush = new ImmutableSolidColorBrush(Color.Parse("#E8A33D"));
 
+	/// <summary>How often free space on the drives is refreshed.</summary>
+	public static readonly TimeSpan SpaceRefreshInterval = TimeSpan.FromMinutes(1);
+
 	private string _mountSignature = string.Empty;
 	private readonly DispatcherTimer? _timer;
+	private readonly DispatcherTimer? _spaceTimer;
+	private bool _checking;
 
 	public ObservableCollection<SidebarItem> Items { get; } = [];
 
@@ -41,8 +46,10 @@ public sealed partial class SidebarViewModel : ObservableObject
 		Rebuild();
 		if (watchMounts)
 		{
-			_timer = new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => CheckMounts());
+			_timer = new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => _ = CheckMountsAsync(refreshSpace: false));
 			_timer.Start();
+			_spaceTimer = new DispatcherTimer(SpaceRefreshInterval, DispatcherPriority.Background, (_, _) => _ = CheckMountsAsync(refreshSpace: true));
+			_spaceTimer.Start();
 		}
 	}
 
@@ -121,7 +128,7 @@ public sealed partial class SidebarViewModel : ObservableObject
 				IconBrush = DriveBrush,
 				Kind = SidebarItemKind.Drive,
 				Section = SidebarSection.Drives,
-				Drive = new DriveEntryInfo(d.MountPoint, d.Device, d.FsType, d.TotalBytes, d.FreeBytes, d.IsRemovable, d.SpaceText, d.UsedPercent, d.IsLowOnSpace),
+				Drive = ToInfo(d),
 			});
 		}
 
@@ -146,12 +153,57 @@ public sealed partial class SidebarViewModel : ObservableObject
 		}
 	}
 
-	private void CheckMounts()
+	/// <summary>Rebuilds the drive list when drives are mounted or unmounted, and refreshes free space when asked.</summary>
+	public async Task CheckMountsAsync(bool refreshSpace)
 	{
-		var sig = string.Join("|", MountService.GetDrives().Select(d => d.MountPoint));
-		if (sig != _mountSignature)
-			Rebuild();
+		if (_checking)
+			return;
+		_checking = true;
+		try
+		{
+			// Reading mounts and free space can block on slow or stale (network) mounts, so do it off the UI thread.
+			IReadOnlyList<DriveEntry> drives;
+			try
+			{
+				drives = await Task.Run(MountService.GetDrives);
+			}
+			catch
+			{
+				return; // Try again on the next tick.
+			}
+
+			var sig = string.Join("|", drives.Select(d => d.MountPoint));
+			if (sig != _mountSignature)
+				Rebuild();
+			else if (refreshSpace)
+				UpdateSpace(drives);
+		}
+		finally
+		{
+			_checking = false;
+		}
 	}
+
+	/// <summary>Updates the free space of the listed drives without rebuilding the sidebar.</summary>
+	public void UpdateSpace(IReadOnlyList<DriveEntry> drives)
+	{
+		var changed = false;
+		foreach (var d in drives)
+		{
+			var item = Items.FirstOrDefault(i => i.Kind == SidebarItemKind.Drive && i.Path == d.MountPoint);
+			if (item?.Drive is not { } old || (old.FreeBytes == d.FreeBytes && old.TotalBytes == d.TotalBytes))
+				continue;
+			item.Drive = ToInfo(d);
+			changed = true;
+		}
+		if (!changed)
+			return;
+		Drives = drives;
+		DrivesChanged?.Invoke(this, EventArgs.Empty);
+	}
+
+	private static DriveEntryInfo ToInfo(DriveEntry d)
+		=> new(d.MountPoint, d.Device, d.FsType, d.TotalBytes, d.FreeBytes, d.IsRemovable, d.SpaceText, d.UsedPercent, d.IsLowOnSpace);
 
 	/// <summary>Highlights the sidebar entry that matches the current location.</summary>
 	public void SyncSelection(string? currentPath)

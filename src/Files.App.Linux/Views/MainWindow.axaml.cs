@@ -20,6 +20,11 @@ public partial class MainWindow : Window
 {
 	private MainWindowViewModel? _vm;
 
+	private void OnAnimationsChanged(object? sender, EventArgs e) => ApplyAnimationsSetting();
+
+	/// <summary>Animations are off by default; the "noanimations" class removes transitions and scroll inertia.</summary>
+	private void ApplyAnimationsSetting() => Classes.Set("noanimations", !SettingsService.Current.EnableAnimations);
+
 	public MainWindow()
 	{
 		InitializeComponent();
@@ -30,6 +35,9 @@ public partial class MainWindow : Window
 		if (s.WindowMaximized)
 			WindowState = WindowState.Maximized;
 		ContentGrid.ColumnDefinitions[0].Width = new GridLength(s.SidebarWidth);
+		ApplyAnimationsSetting();
+		SettingsViewModel.AnimationsChanged += OnAnimationsChanged;
+		Closed += (_, _) => SettingsViewModel.AnimationsChanged -= OnAnimationsChanged;
 
 		AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
 		AddHandler(TextInputEvent, OnWindowTextInput, RoutingStrategies.Bubble);

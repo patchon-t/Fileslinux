@@ -38,7 +38,9 @@ public sealed partial class SidebarItem : ObservableObject
 
 	public SidebarSection Section { get; init; }
 
-	public DriveEntryInfo? Drive { get; init; }
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(ToolTip))]
+	public partial DriveEntryInfo? Drive { get; set; }
 
 	public bool IsHeader => Kind == SidebarItemKind.Header;
 

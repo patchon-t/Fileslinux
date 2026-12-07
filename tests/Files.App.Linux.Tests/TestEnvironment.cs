@@ -38,7 +38,9 @@ public static class TestEnvironment
 	[AssemblyCleanup]
 	public static void Cleanup()
 	{
-		Session?.Dispose();
+		// Avalonia 12's headless session can block while shutting down its dispatcher; don't let that hang the test run.
+		if (Session is { } session)
+			Task.Run(session.Dispose).Wait(TimeSpan.FromSeconds(5));
 		try
 		{
 			Directory.Delete(Root, true);

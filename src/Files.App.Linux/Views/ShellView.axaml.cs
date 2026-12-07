@@ -25,12 +25,13 @@ namespace Files.App.Linux.Views;
 
 public partial class ShellView : UserControl
 {
-	internal const string InternalDragFormat = "application/x-files-app-paths";
-
 	private ShellTabViewModel? _tab;
 	private MainWindowViewModel? _main;
 	private bool _syncingSelection;
 	private Point? _dragStart;
+	private PointerPressedEventArgs? _dragPressArgs;
+	private bool _dragWithRightButton;
+	private FileItem? _pendingSingleSelect;
 	private string _typeAhead = string.Empty;
 	private long _typeAheadTime;
 
@@ -84,6 +85,21 @@ public partial class ShellView : UserControl
 			SettingsService.Save();
 		};
 		BuildHeader();
+		SizeChanged += (_, e) => UpdateResponsiveClasses(e.NewSize.Width);
+	}
+
+	/// <summary>Toolbar width below which button labels are hidden.</summary>
+	public const double CompactWidth = 720;
+
+	/// <summary>Toolbar width below which the Sort and Layout buttons are hidden (they stay in the context menu and status bar).</summary>
+	public const double NarrowWidth = 460;
+
+	private void UpdateResponsiveClasses(double width)
+	{
+		Classes.Set("compact", width < CompactWidth);
+		Classes.Set("narrow", width < NarrowWidth);
+		// The details pane must leave room for the file list.
+		InfoPane.MaxWidth = Math.Max(180, width * 0.45);
 	}
 
 	private IEnumerable<ListBox> AllLists => [DetailsList, ListList, GridList];
@@ -363,14 +379,28 @@ public partial class ShellView : UserControl
 		var item = ItemFromSource(e.Source);
 		// In Details the rows are full width; the space right of the last column also starts a drag-select box.
 		var pastColumns = list == DetailsList && point.Position.X > DetailsColumns.TotalWidth + 16;
+		_pendingSingleSelect = null;
+		_dragStart = null;
+		_dragPressArgs = null;
 		if (point.Properties.IsLeftButtonPressed)
 		{
 			if (item is not null && !pastColumns)
 			{
 				_dragStart = point.Position;
+				_dragPressArgs = e;
+				_dragWithRightButton = false;
+				if (e.KeyModifiers == KeyModifiers.None && e.ClickCount == 1 && _tab is not null
+					&& _tab.SelectedItems.Count > 1 && _tab.SelectedItems.Contains(item))
+				{
+					// Pressing an item that is part of a multi-selection keeps the selection so that all of it can be dragged.
+					// If the mouse is released without dragging, only that item is selected (as in File Explorer).
+					_pendingSingleSelect = item;
+					if (list.ContainerFromItem(item) is { } container)
+						container.Focus();
+					e.Handled = true;
+				}
 				return;
 			}
-			_dragStart = null;
 			if (e.KeyModifiers == KeyModifiers.None)
 				ApplySelection([]); // Click on empty space clears the selection.
 			BeginMarquee(list, e);
@@ -389,13 +419,24 @@ public partial class ShellView : UserControl
 				ApplySelection([]);
 			else if (_tab is not null && !_tab.SelectedItems.Contains(item))
 				ApplySelection([item]);
+			if (item is not null)
+			{
+				// A right-button drag asks whether to copy or move when dropped.
+				_dragStart = point.Position;
+				_dragPressArgs = e;
+				_dragWithRightButton = true;
+			}
 			e.Handled = true;
 		}
 	}
 
 	private void OnListPointerReleased(object? sender, PointerReleasedEventArgs e)
 	{
+		if (_pendingSingleSelect is { } pending && _dragStart is not null)
+			ApplySelection([pending]);
+		_pendingSingleSelect = null;
 		_dragStart = null;
+		_dragPressArgs = null;
 		if (_marqueeList is not null)
 		{
 			e.Pointer.Capture(null);
@@ -530,55 +571,72 @@ public partial class ShellView : UserControl
 			UpdateMarquee(e);
 			return;
 		}
-		if (_dragStart is not { } start || sender is not ListBox list || _tab is null || _tab.IsTrash)
+		if (_dragStart is not { } start || _dragPressArgs is not { } pressArgs || sender is not ListBox list || _tab is null || _tab.IsTrash)
 			return;
 		var point = e.GetCurrentPoint(list);
-		if (!point.Properties.IsLeftButtonPressed)
+		if (!point.Properties.IsLeftButtonPressed && !point.Properties.IsRightButtonPressed)
 		{
 			_dragStart = null;
+			_dragPressArgs = null;
 			return;
 		}
 		var delta = point.Position - start;
 		if (Math.Abs(delta.X) < 8 && Math.Abs(delta.Y) < 8)
 			return;
 		_dragStart = null;
+		_dragPressArgs = null;
+		_pendingSingleSelect = null;
 
 		var paths = _tab.SelectedItems.Select(i => i.FullPath).ToList();
 		if (paths.Count == 0)
 			return;
 
-		var data = new DataObject();
-		data.Set(InternalDragFormat, string.Join("\n", paths));
-		data.Set(DataFormats.Text, string.Join("\n", paths));
-		var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
-		if (storage is not null)
+		try
 		{
-			var items = new List<Avalonia.Platform.Storage.IStorageItem>();
-			foreach (var p in paths)
-			{
-				var si = Directory.Exists(p) ? (Avalonia.Platform.Storage.IStorageItem?)await storage.TryGetFolderFromPathAsync(new Uri(p)) : await storage.TryGetFileFromPathAsync(new Uri(p));
-				if (si is not null)
-					items.Add(si);
-			}
-			if (items.Count > 0)
-				data.Set(DataFormats.Files, items);
+			using var data = await DragDropHelper.CreateAsync(TopLevel.GetTopLevel(this), paths, ask: _dragWithRightButton);
+			await DragDrop.DoDragDropAsync(pressArgs, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
 		}
-		await DragDrop.DoDragDrop(e, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
+		catch
+		{
+			// Drag and drop is not available on this platform.
+		}
 	}
 
-	internal static IReadOnlyList<string> GetDroppedPaths(IDataObject data)
+	/// <summary>Picks copy or move for a drop: Ctrl copies, Shift moves, otherwise the "drag and drop" setting decides.</summary>
+	internal static DragDropEffects EffectFor(KeyModifiers modifiers, IReadOnlyList<string> paths, string target)
 	{
-		if (data.Get(InternalDragFormat) is string internalPaths)
-			return internalPaths.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-		if (data.GetFiles() is { } files)
-			return files.Select(f => f.TryGetLocalPath()).Where(p => p is not null).Cast<string>().ToList();
-		return [];
+		if (modifiers.HasFlag(KeyModifiers.Control))
+			return DragDropEffects.Copy;
+		if (modifiers.HasFlag(KeyModifiers.Shift))
+			return DragDropEffects.Move;
+		return ShellTabViewModel.ResolveDropMode(DropMode.Auto, paths, target) == DropMode.Move ? DragDropEffects.Move : DragDropEffects.Copy;
+	}
+
+	/// <summary>Turns the drop into a copy/move mode; returns null when the user cancelled the "ask" menu.</summary>
+	internal static async Task<DropMode?> ChooseDropModeAsync(Control anchor, KeyModifiers modifiers, bool rightButtonDrag)
+	{
+		if (modifiers.HasFlag(KeyModifiers.Control))
+			return DropMode.Copy;
+		if (modifiers.HasFlag(KeyModifiers.Shift))
+			return DropMode.Move;
+		if (!rightButtonDrag && SettingsService.Current.DragDropAction != DragDropAction.Ask)
+			return DropMode.Auto;
+
+		var tcs = new TaskCompletionSource<DropMode?>();
+		var menu = new ContextMenu();
+		menu.Items.Add(Action(Loc.Get("CopyHere", "Copy here"), Symbol.Copy, () => tcs.TrySetResult(DropMode.Copy)));
+		menu.Items.Add(Action(Loc.Get("MoveHere", "Move here"), Symbol.ArrowMove, () => tcs.TrySetResult(DropMode.Move)));
+		menu.Items.Add(Separator());
+		menu.Items.Add(Action(Loc.Get("Cancel", "Cancel"), Symbol.Dismiss, () => tcs.TrySetResult(null)));
+		menu.Closed += (_, _) => Dispatcher.UIThread.Post(() => tcs.TrySetResult(null), DispatcherPriority.Background);
+		menu.Open(anchor);
+		return await tcs.Task;
 	}
 
 	private void OnDragOver(object? sender, DragEventArgs e)
 	{
 		var target = DropTargetFolder(e.Source);
-		var paths = GetDroppedPaths(e.Data);
+		var paths = target is null ? [] : DragDropHelper.GetPaths(e.DataTransfer);
 		if (_tab is null || target is null || paths.Count == 0 || paths.Contains(target) || paths.All(p => System.IO.Path.GetDirectoryName(p) == target))
 		{
 			e.DragEffects = DragDropEffects.None;
@@ -586,9 +644,10 @@ public partial class ShellView : UserControl
 			return;
 		}
 
-		// Same rule as the drop: move within a drive, copy across drives, Ctrl always copies.
-		var copy = e.KeyModifiers.HasFlag(KeyModifiers.Control) || paths.Any(p => MountService.GetMountPoint(p) != MountService.GetMountPoint(target));
-		e.DragEffects = copy ? DragDropEffects.Copy : DragDropEffects.Move;
+		// Same rule as the drop: Ctrl copies, Shift moves, otherwise the "drag and drop" setting
+		// (by default: move within a drive, copy across drives).
+		e.DragEffects = EffectFor(e.KeyModifiers, paths, target);
+		var copy = e.DragEffects == DragDropEffects.Copy;
 
 		// Highlight the folder under the pointer, and show "Move to Documents" next to the pointer, as Windows does.
 		var container = ContainerFromSource(e.Source);
@@ -643,13 +702,16 @@ public partial class ShellView : UserControl
 	{
 		ClearDropFeedback();
 		var target = DropTargetFolder(e.Source);
-		var paths = GetDroppedPaths(e.Data);
+		var paths = DragDropHelper.GetPaths(e.DataTransfer);
 		if (_tab is null || target is null || paths.Count == 0)
 			return;
 		if (paths.Contains(target))
 			return;
 		e.Handled = true;
-		await _tab.DropAsync(paths, target, e.KeyModifiers.HasFlag(KeyModifiers.Control));
+		var tab = _tab;
+		var mode = await ChooseDropModeAsync(ActiveList, e.KeyModifiers, DragDropHelper.IsAskDrag(e.DataTransfer));
+		if (mode is { } m)
+			await tab.DropAsync(paths, target, m);
 	}
 
 	// ---------------- Details header ----------------

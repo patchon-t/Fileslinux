@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Files.App.Linux.Helpers;
@@ -110,6 +111,7 @@ public partial class MainWindow : Window
 			grip.PointerPressed += OnResizeGripPressed;
 		SettingsService.Changed += OnSettingsChanged;
 		ApplyTitleBar();
+		SizeChanged += (_, e) => UpdateResponsiveLayout(e.NewSize.Width);
 
 		// Tabs: drag to reorder; drag out of the tab bar to open the tab in its own window.
 		TabList.AddHandler(PointerPressedEvent, OnTabPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -128,10 +130,16 @@ public partial class MainWindow : Window
 	/// <summary>True when the app draws its own title bar (tabs + caption buttons) instead of the desktop's.</summary>
 	public bool UsesCustomTitleBar => !SettingsService.Current.UseSystemTitleBar;
 
+	/// <summary>Corner radius of the floating window, as on Windows 11.</summary>
+	public const double WindowCornerRadius = 8;
+
 	private void ApplyTitleBar()
 	{
 		var custom = UsesCustomTitleBar;
-		SystemDecorations = custom ? SystemDecorations.None : SystemDecorations.Full;
+		WindowDecorations = custom ? WindowDecorations.None : WindowDecorations.Full;
+		// A transparent window lets the frame's corners be rounded, as on Windows 11; without a compositor they stay square.
+		TransparencyLevelHint = custom ? [WindowTransparencyLevel.Transparent] : [];
+		Background = custom ? Brushes.Transparent : WindowFrame.Background;
 		CaptionButtons.IsVisible = custom;
 		DragArea.IsHitTestVisible = custom;
 		UpdateWindowFrame();
@@ -143,6 +151,9 @@ public partial class MainWindow : Window
 		var normal = WindowState == WindowState.Normal;
 		ResizeGrips.IsVisible = custom && normal;
 		WindowOutline.IsVisible = custom && normal;
+		var rounded = custom && normal && ActualTransparencyLevel == WindowTransparencyLevel.Transparent ? WindowCornerRadius : 0;
+		WindowFrame.CornerRadius = new CornerRadius(rounded);
+		WindowOutline.CornerRadius = new CornerRadius(rounded);
 		MaximizeIcon.Symbol = WindowState == WindowState.Maximized ? FluentIcons.Common.Symbol.SquareMultiple : FluentIcons.Common.Symbol.Maximize;
 		ToolTip.SetTip(MaximizeButton, WindowState == WindowState.Maximized ? Loc.Get("Restore", "Restore") : Loc.Get("Maximize", "Maximize"));
 	}
@@ -150,7 +161,7 @@ public partial class MainWindow : Window
 	protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
 	{
 		base.OnPropertyChanged(change);
-		if (change.Property == WindowStateProperty && MaximizeIcon is not null)
+		if ((change.Property == WindowStateProperty || change.Property == ActualTransparencyLevelProperty) && MaximizeIcon is not null)
 			UpdateWindowFrame();
 		else if (change.Property == SidebarPaneWidthProperty && ContentGrid is not null)
 			ContentGrid.ColumnDefinitions[0].Width = new GridLength(Math.Max(0, SidebarPaneWidth));
@@ -315,7 +326,8 @@ public partial class MainWindow : Window
 
 	private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
 	{
-		if (e.PropertyName == nameof(MainWindowViewModel.IsSidebarOpen))
+		// IsSidebarVisible also changes with IsSidebarOpen; reacting once keeps a single slide animation running.
+		if (e.PropertyName == nameof(MainWindowViewModel.IsSidebarVisible))
 			UpdateSidebarColumn();
 		else if (e.PropertyName == nameof(MainWindowViewModel.SelectedTab))
 		{
@@ -347,8 +359,14 @@ public partial class MainWindow : Window
 	{
 		if (_vm is null)
 			return;
-		var open = _vm.IsSidebarOpen;
-		var target = open ? Math.Max(160, SettingsService.Current.SidebarWidth) : 0;
+		var open = _vm.IsSidebarVisible;
+		var width = Math.Max(160, SettingsService.Current.SidebarWidth);
+		// Never let the sidebar take more than ~40% of the window.
+		if (Bounds.Width > 0)
+			width = Math.Min(width, Math.Max(160, Bounds.Width * 0.4));
+		var target = open ? width : 0;
+		if (_sidebarInitialized && open && SidebarList.IsVisible && Math.Abs(SidebarPaneWidth - target) < 0.5)
+			return;
 		var current = ContentGrid.ColumnDefinitions[0].ActualWidth;
 		if (!_sidebarInitialized || !Motion.IsEnabled || !IsVisible)
 		{
@@ -366,11 +384,32 @@ public partial class MainWindow : Window
 			_ = Motion.SlideInAsync(SidebarList, -24);
 		await Motion.AnimateDoubleAsync(this, SidebarPaneWidthProperty, current, target, Motion.Pane, Motion.Decelerate);
 		SidebarPaneWidth = target;
-		if (_vm.IsSidebarOpen == open)
+		if (_vm.IsSidebarVisible == open)
 		{
 			SidebarList.IsVisible = open;
 			SidebarSplitter.IsVisible = open;
 		}
+	}
+
+	/// <summary>Window width below which the sidebar hides itself (the toggle button still shows it).</summary>
+	public const double SidebarAutoHideWidth = 760;
+
+	private bool _wasNarrow;
+
+	private void UpdateResponsiveLayout(double width)
+	{
+		if (_vm is not null)
+		{
+			var narrow = width < SidebarAutoHideWidth;
+			if (narrow != _wasNarrow)
+			{
+				_wasNarrow = narrow;
+				_vm.IsSidebarAutoHidden = narrow;
+			}
+		}
+		SearchBox.Width = Math.Clamp(width * 0.22, 120, 260);
+		if (_vm?.IsSidebarVisible == true)
+			UpdateSidebarColumn();
 	}
 
 	private void SaveWindowState()
@@ -758,14 +797,14 @@ public partial class MainWindow : Window
 	private void OnSidebarDragOver(object? sender, DragEventArgs e)
 	{
 		var item = SidebarItemFromSource(e.Source);
-		var paths = ShellView.GetDroppedPaths(e.Data);
+		var paths = DragDropHelper.GetPaths(e.DataTransfer);
 		if (item is null || item.Path is null || paths.Count == 0)
 		{
 			e.DragEffects = DragDropEffects.None;
 			SetSidebarDropTarget(null);
 			return;
 		}
-		e.DragEffects = item.Kind == SidebarItemKind.Trash ? DragDropEffects.Move : (e.KeyModifiers.HasFlag(KeyModifiers.Control) ? DragDropEffects.Copy : DragDropEffects.Move);
+		e.DragEffects = item.Kind == SidebarItemKind.Trash ? DragDropEffects.Move : ShellView.EffectFor(e.KeyModifiers, paths, item.Path);
 		SetSidebarDropTarget(SidebarList.ContainerFromItem(item) as ListBoxItem);
 	}
 
@@ -785,7 +824,7 @@ public partial class MainWindow : Window
 	{
 		SetSidebarDropTarget(null);
 		var item = SidebarItemFromSource(e.Source);
-		var paths = ShellView.GetDroppedPaths(e.Data);
+		var paths = DragDropHelper.GetPaths(e.DataTransfer);
 		if (_vm is null || item?.Path is null || paths.Count == 0)
 			return;
 		e.Handled = true;
@@ -814,8 +853,8 @@ public partial class MainWindow : Window
 			_vm.RefreshAll();
 			return;
 		}
-		if (Tab is { } tab)
-			await tab.DropAsync(paths, item.Path, e.KeyModifiers.HasFlag(KeyModifiers.Control));
+		if (Tab is { } tab && await ShellView.ChooseDropModeAsync(SidebarList, e.KeyModifiers, DragDropHelper.IsAskDrag(e.DataTransfer)) is { } mode)
+			await tab.DropAsync(paths, item.Path, mode);
 	}
 
 	// ---------------- Keyboard ----------------

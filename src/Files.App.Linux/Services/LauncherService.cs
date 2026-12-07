@@ -189,6 +189,9 @@ public static class LauncherService
 	/// <summary>Forgets the installed-apps list (re-read on next use).</summary>
 	internal static void ClearAppCache() => _apps = null;
 
+	/// <summary>Forgets the installed apps so they are read again (tests, or after apps were installed).</summary>
+	internal static void ResetInstalledApps() => ClearAppCache();
+
 	public static IReadOnlyList<DesktopApp> GetInstalledApps()
 	{
 		if (_apps is not null)

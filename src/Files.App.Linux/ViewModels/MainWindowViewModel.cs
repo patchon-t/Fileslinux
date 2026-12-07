@@ -19,7 +19,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 		Sidebar.DrivesChanged += (_, _) =>
 		{
 			foreach (var tab in Tabs.Where(t => t.IsHome))
-				tab.Home.Load(Sidebar);
+				tab.Home.UpdateDrives(Sidebar);
 		};
 		IsSidebarOpen = SettingsService.Current.IsSidebarOpen;
 		IsInfoPaneOpen = SettingsService.Current.ShowInfoPane;
@@ -79,6 +79,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
 	partial void OnIsSidebarOpenChanged(bool value)
 	{
+		OnPropertyChanged(nameof(IsSidebarVisible));
 		SettingsService.Current.IsSidebarOpen = value;
 		SettingsService.Save();
 	}
@@ -233,7 +234,24 @@ public sealed partial class MainWindowViewModel : ObservableObject
 	}
 
 	[RelayCommand]
-	private void ToggleSidebar() => IsSidebarOpen = !IsSidebarOpen;
+	private void ToggleSidebar()
+	{
+		if (IsSidebarAutoHidden)
+		{
+			// The window is narrow: show the sidebar anyway, as the user asked for it.
+			IsSidebarAutoHidden = false;
+			IsSidebarOpen = true;
+			return;
+		}
+		IsSidebarOpen = !IsSidebarOpen;
+	}
+
+	/// <summary>Set by the window when it is too narrow for the sidebar; doesn't change the saved setting.</summary>
+	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(IsSidebarVisible))]
+	public partial bool IsSidebarAutoHidden { get; set; }
+
+	public bool IsSidebarVisible => IsSidebarOpen && !IsSidebarAutoHidden;
 
 	[RelayCommand]
 	private void ToggleInfoPane() => IsInfoPaneOpen = !IsInfoPaneOpen;
@@ -365,6 +383,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
 			Operations.Complete(op, ex.Message);
 			await Dialogs.ShowErrorAsync(title, ex.Message);
 			return [];
+		}
+		finally
+		{
+			// Copies and moves change free space; don't wait for the next periodic refresh.
+			_ = Sidebar.CheckMountsAsync(refreshSpace: true);
 		}
 	}
 

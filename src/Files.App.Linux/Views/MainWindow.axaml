@@ -18,6 +18,11 @@
 	Background="{DynamicResource App.Theme.WindowBrush}"
 	Icon="/Assets/files.png">
 
+	<!--  The frame rounds the window's corners when the app draws its own title bar (see MainWindow.UpdateWindowFrame).  -->
+	<Border
+		x:Name="WindowFrame"
+		Background="{DynamicResource App.Theme.WindowBrush}"
+		ClipToBounds="True">
 	<Panel>
 		<Grid RowDefinitions="Auto,Auto,*">
 
@@ -511,4 +516,5 @@
 			<Border Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomRightCorner" Tag="SouthEast" />
 		</Panel>
 	</Panel>
+	</Border>
 </Window>

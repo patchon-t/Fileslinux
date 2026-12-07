@@ -45,6 +45,14 @@ public sealed partial class SettingsViewModel : ObservableObject
 			new(LayoutMode.GridLarge, Loc.Get("LargeIcons", "Large icons")),
 		];
 
+		DragDropActions =
+		[
+			new(DragDropAction.Automatic, Loc.Get("DragDropAutomatic", "Automatic")),
+			new(DragDropAction.Move, Loc.Get("DragDropAlwaysMove", "Always move")),
+			new(DragDropAction.Copy, Loc.Get("DragDropAlwaysCopy", "Always copy")),
+			new(DragDropAction.Ask, Loc.Get("DragDropAsk", "Ask every time")),
+		];
+
 		Languages = [new LanguageOption(null, Loc.Get("SettingsDefaultLanguage", "Default (system)"))];
 		foreach (var code in Loc.AvailableLanguages())
 		{
@@ -63,6 +71,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 		SelectedTheme = Themes.First(t => t.Value == _s.Theme);
 		SelectedStartup = StartupOptions.First(t => t.Value == _s.Startup);
 		SelectedLayout = Layouts.First(t => t.Value == _s.DefaultLayout);
+		SelectedDragDropAction = DragDropActions.FirstOrDefault(t => t.Value == _s.DragDropAction) ?? DragDropActions[0];
 		SelectedLanguage = Languages.FirstOrDefault(l => l.Code == _s.Language) ?? Languages[0];
 		ShowHiddenItems = _s.ShowHiddenItems;
 		ShowFileExtensions = _s.ShowFileExtensions;
@@ -78,6 +87,11 @@ public sealed partial class SettingsViewModel : ObservableObject
 	public List<EnumOption<AppTheme>> Themes { get; }
 
 	public List<EnumOption<StartupBehavior>> StartupOptions { get; }
+
+	public List<EnumOption<DragDropAction>> DragDropActions { get; }
+
+	[ObservableProperty]
+	public partial EnumOption<DragDropAction> SelectedDragDropAction { get; set; }
 
 	public List<EnumOption<LayoutMode>> Layouts { get; }
 
@@ -301,6 +315,8 @@ public sealed partial class SettingsViewModel : ObservableObject
 		LanguageRestartRequired = true;
 		SettingsService.Save();
 	}
+
+	partial void OnSelectedDragDropActionChanged(EnumOption<DragDropAction> value) => Update(() => _s.DragDropAction = value.Value, notify: false);
 
 	partial void OnShowHiddenItemsChanged(bool value) => Update(() => _s.ShowHiddenItems = value);
 

@@ -78,7 +78,7 @@ public sealed class TitleBarAndMenuTests
 		try
 		{
 			// Tabs share the title bar: no desktop decorations, our caption buttons are shown.
-			Assert.AreEqual(SystemDecorations.None, window.SystemDecorations);
+			Assert.AreEqual(WindowDecorations.None, window.WindowDecorations);
 			Assert.IsTrue(window.CaptionButtons.IsVisible);
 			Assert.IsTrue(window.ResizeGrips.IsVisible);
 
@@ -95,7 +95,7 @@ public sealed class TitleBarAndMenuTests
 			// The desktop's own title bar can be used instead.
 			SettingsService.Current.UseSystemTitleBar = true;
 			SettingsService.NotifyChanged();
-			Assert.AreEqual(SystemDecorations.Full, window.SystemDecorations);
+			Assert.AreEqual(WindowDecorations.Full, window.WindowDecorations);
 			Assert.IsFalse(window.CaptionButtons.IsVisible);
 			Assert.IsFalse(window.ResizeGrips.IsVisible);
 		}

@@ -37,6 +37,22 @@ public enum StartupBehavior
 	ContinueWhereLeftOff,
 }
 
+public enum DragDropAction
+{
+	/// <summary>Move within the same drive, copy to other drives.</summary>
+	Automatic,
+	Move,
+	Copy,
+	Ask,
+}
+
+public enum DropMode
+{
+	Auto,
+	Copy,
+	Move,
+}
+
 public sealed class AppSettings
 {
 	public AppTheme Theme { get; set; } = AppTheme.System;
@@ -46,7 +62,8 @@ public sealed class AppSettings
 	public bool ShowThumbnails { get; set; } = true;
 	public bool ShowDeleteConfirmation { get; set; } = true;
 	public bool ShowInfoPane { get; set; }
-	public bool EnableAnimations { get; set; } = true;
+	/// <summary>Windows-style motion (entrance animations, transitions). Off by default.</summary>
+	public bool EnableAnimations { get; set; }
 	/// <summary>False (default): tabs sit in the title bar with our own caption buttons, like Windows. True: use the desktop's title bar.</summary>
 	public bool UseSystemTitleBar { get; set; }
 	/// <summary>Icon style: "builtin", "system", "theme:NAME" or "pack:ID" (see IconService).</summary>
@@ -68,6 +85,7 @@ public sealed class AppSettings
 	public double WindowWidth { get; set; } = 1200;
 	public double WindowHeight { get; set; } = 760;
 	public bool WindowMaximized { get; set; }
+	public DragDropAction DragDropAction { get; set; } = DragDropAction.Automatic;
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]

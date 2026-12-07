@@ -267,6 +267,19 @@
 						<TextBlock Margin="0,0,0,12" Classes="title" Text="{v:Loc FilesAndFolders, Files &amp; folders}" />
 						<Border Classes="setting">
 							<Grid ColumnDefinitions="Auto,*,Auto">
+								<ic:SymbolIcon Symbol="ArrowMove" />
+								<StackPanel Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center" Spacing="2">
+									<TextBlock Text="{v:Loc DragAndDrop, Drag and drop}" />
+									<TextBlock Classes="secondary" FontSize="12" Text="Automatic moves files on the same drive and copies them to other drives. Hold Shift to move, Ctrl to copy, or drag with the right mouse button to choose." TextWrapping="Wrap" />
+								</StackPanel>
+								<ComboBox
+									Grid.Column="2"
+									ItemsSource="{Binding DragDropActions}"
+									SelectedItem="{Binding SelectedDragDropAction}" />
+							</Grid>
+						</Border>
+						<Border Classes="setting">
+							<Grid ColumnDefinitions="Auto,*,Auto">
 								<ic:SymbolIcon Symbol="Eye" />
 								<TextBlock
 									Grid.Column="1"

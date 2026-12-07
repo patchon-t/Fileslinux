@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using FluentIcons.Common;
 
 namespace Files.App.Linux.Services;
@@ -31,19 +32,19 @@ public sealed record FileTypeInfo(FileKind Kind, Symbol Icon, IBrush Brush, stri
 /// <summary>Maps file extensions to icons, colors, and descriptions.</summary>
 public static class FileTypes
 {
-	private static readonly IBrush FolderBrush = new SolidColorBrush(Color.Parse("#FFC83D"));
-	private static readonly IBrush GrayBrush = new SolidColorBrush(Color.Parse("#8A8A8A"));
-	private static readonly IBrush ImageBrush = new SolidColorBrush(Color.Parse("#2E9BD6"));
-	private static readonly IBrush VideoBrush = new SolidColorBrush(Color.Parse("#C239B3"));
-	private static readonly IBrush AudioBrush = new SolidColorBrush(Color.Parse("#E3008C"));
-	private static readonly IBrush ArchiveBrush = new SolidColorBrush(Color.Parse("#D29200"));
-	private static readonly IBrush WordBrush = new SolidColorBrush(Color.Parse("#2B579A"));
-	private static readonly IBrush ExcelBrush = new SolidColorBrush(Color.Parse("#217346"));
-	private static readonly IBrush PowerPointBrush = new SolidColorBrush(Color.Parse("#D24726"));
-	private static readonly IBrush PdfBrush = new SolidColorBrush(Color.Parse("#D13438"));
-	private static readonly IBrush CodeBrush = new SolidColorBrush(Color.Parse("#0F7B0F"));
-	private static readonly IBrush ExecBrush = new SolidColorBrush(Color.Parse("#5C2D91"));
-	private static readonly IBrush TextBrush = new SolidColorBrush(Color.Parse("#6B6B6B"));
+	private static readonly IBrush FolderBrush = new ImmutableSolidColorBrush(Color.Parse("#FFC83D"));
+	private static readonly IBrush GrayBrush = new ImmutableSolidColorBrush(Color.Parse("#8A8A8A"));
+	private static readonly IBrush ImageBrush = new ImmutableSolidColorBrush(Color.Parse("#2E9BD6"));
+	private static readonly IBrush VideoBrush = new ImmutableSolidColorBrush(Color.Parse("#C239B3"));
+	private static readonly IBrush AudioBrush = new ImmutableSolidColorBrush(Color.Parse("#E3008C"));
+	private static readonly IBrush ArchiveBrush = new ImmutableSolidColorBrush(Color.Parse("#D29200"));
+	private static readonly IBrush WordBrush = new ImmutableSolidColorBrush(Color.Parse("#2B579A"));
+	private static readonly IBrush ExcelBrush = new ImmutableSolidColorBrush(Color.Parse("#217346"));
+	private static readonly IBrush PowerPointBrush = new ImmutableSolidColorBrush(Color.Parse("#D24726"));
+	private static readonly IBrush PdfBrush = new ImmutableSolidColorBrush(Color.Parse("#D13438"));
+	private static readonly IBrush CodeBrush = new ImmutableSolidColorBrush(Color.Parse("#0F7B0F"));
+	private static readonly IBrush ExecBrush = new ImmutableSolidColorBrush(Color.Parse("#5C2D91"));
+	private static readonly IBrush TextBrush = new ImmutableSolidColorBrush(Color.Parse("#6B6B6B"));
 
 	public static FileTypeInfo Folder { get; } = new(FileKind.Folder, Symbol.Folder, FolderBrush, "File folder");
 

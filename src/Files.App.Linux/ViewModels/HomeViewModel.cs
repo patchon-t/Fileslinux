@@ -40,6 +40,36 @@ public sealed partial class HomeViewModel : ObservableObject
 	[ObservableProperty]
 	public partial bool HasRecentFiles { get; set; }
 
+	/// <summary>Updates the drive cards in place, so the page doesn't flicker when only free space changed.</summary>
+	public void UpdateDrives(SidebarViewModel sidebar)
+	{
+		var cards = sidebar.Drives.Select(d => new DriveCard(
+			d.Name,
+			d.MountPoint,
+			d.IsRoot ? Symbol.HardDrive : (d.IsRemovable ? Symbol.UsbStick : Symbol.Storage),
+			d.SpaceText,
+			d.UsedPercent,
+			d.IsLowOnSpace,
+			d.FsType,
+			Services.Icons.IconService.GetPlaceIcon(d.IsRemovable ? "drive-removable" : "drive", 64),
+			d.IsRoot,
+			d.IsRemovable)).ToList();
+
+		if (cards.Select(c => c.Path).SequenceEqual(Drives.Select(c => c.Path)))
+		{
+			for (var i = 0; i < cards.Count; i++)
+			{
+				if (Drives[i] != cards[i])
+					Drives[i] = cards[i];
+			}
+			return;
+		}
+
+		Drives.Clear();
+		foreach (var card in cards)
+			Drives.Add(card);
+	}
+
 	public void Load(SidebarViewModel sidebar)
 	{
 		QuickAccess.Clear();
@@ -51,12 +81,7 @@ public sealed partial class HomeViewModel : ObservableObject
 			QuickAccess.Add(new QuickAccessCard(name, path, icon, brush, Services.Icons.IconService.GetPlaceIcon(SidebarViewModel.PlaceKey(path), 96)));
 		}
 
-		Drives.Clear();
-		foreach (var d in sidebar.Drives)
-		{
-			var icon = d.IsRoot ? Symbol.HardDrive : (d.IsRemovable ? Symbol.UsbStick : Symbol.Storage);
-			Drives.Add(new DriveCard(d.Name, d.MountPoint, icon, d.SpaceText, d.UsedPercent, d.IsLowOnSpace, d.FsType, Services.Icons.IconService.GetPlaceIcon(d.IsRemovable ? "drive-removable" : "drive", 64), d.IsRoot, d.IsRemovable));
-		}
+		UpdateDrives(sidebar);
 
 		_ = Task.Run(() =>
 		{

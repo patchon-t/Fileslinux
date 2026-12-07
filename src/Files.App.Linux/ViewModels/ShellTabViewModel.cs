@@ -29,13 +29,19 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 	public ShellTabViewModel(MainWindowViewModel main)
 	{
 		_main = main;
-		Layout = SettingsService.Current.DefaultLayout;
+		var view = FolderViewService.Get(null);
+		Layout = view.Layout;
+		SortBy = view.SortBy;
+		SortDescending = view.SortDescending;
 		ClipboardService.Changed += OnClipboardChanged;
 	}
 
 	public MainWindowViewModel Main => _main;
 
 	public ObservableCollection<FileItem> Items { get; } = [];
+
+	/// <summary>What the layouts show: <see cref="Items"/>, with group headers when grouping is on.</summary>
+	public ObservableCollection<object> DisplayItems { get; } = [];
 
 	public ObservableCollection<BreadcrumbItem> Breadcrumbs { get; } = [];
 
@@ -181,7 +187,11 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 		var previous = CurrentPath;
 		CurrentPath = path;
 		if (previous != path)
+		{
 			OnPropertyChanged(nameof(Title));
+			_collapsedGroups.Clear();
+		}
+		ApplyFolderView();
 		UpdateHistoryState();
 		UpdateBreadcrumbs();
 		_ = LoadAsync();
@@ -256,6 +266,18 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 		CanGoForward = _forward.Count > 0;
 	}
 
+	/// <summary>Takes over another tab's back/forward history (used when a tab is dragged out into a new window).</summary>
+	public void CopyHistoryFrom(ShellTabViewModel other)
+	{
+		_back.Clear();
+		foreach (var entry in other._back.Reverse())
+			_back.Push(entry);
+		_forward.Clear();
+		foreach (var entry in other._forward.Reverse())
+			_forward.Push(entry);
+		UpdateHistoryState();
+	}
+
 	public IReadOnlyList<string?> BackHistory => [.. _back];
 
 	public IReadOnlyList<string?> ForwardHistory => [.. _forward];
@@ -318,6 +340,7 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 		if (IsHome)
 		{
 			Items.Clear();
+			DisplayItems.Clear();
 			_allItems = [];
 			Home.Load(_main.Sidebar);
 			IsEmpty = false;
@@ -363,7 +386,7 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 
 	private void ApplyItems(List<FileItem> items, HashSet<string>? reselect)
 	{
-		var comparer = FileSystemService.GetComparer(SettingsService.Current.SortBy, SettingsService.Current.SortDescending, SettingsService.Current.FoldersFirst);
+		var comparer = FileSystemService.GetComparer(SortBy, SortDescending, SettingsService.Current.FoldersFirst);
 		items.Sort(comparer);
 		_allItems = items;
 
@@ -377,6 +400,7 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 		Items.Clear();
 		foreach (var i in items)
 			Items.Add(i);
+		RebuildDisplay();
 
 		IsEmpty = Items.Count == 0 && ErrorMessage is null;
 		UpdateStatus();
@@ -465,6 +489,7 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 		{
 			_back.Push(CurrentPath);
 			CurrentPath = root;
+			ApplyFolderView();
 			UpdateBreadcrumbs();
 			UpdateHistoryState();
 		}
@@ -478,6 +503,7 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 		IsSearchResults = true;
 		ErrorMessage = null;
 		Items.Clear();
+		DisplayItems.Clear();
 		_allItems = [];
 		IsLoading = true;
 		IsEmpty = false;
@@ -514,6 +540,15 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 			{
 				Items.Add(i);
 				_allItems.Add(i);
+			}
+			if (GroupBy == GroupColumn.None)
+			{
+				foreach (var i in buffer)
+					DisplayItems.Add(i);
+			}
+			else
+			{
+				RebuildDisplay();
 			}
 			ThumbnailService.QueueThumbnails(buffer, (int)GridIconSize * 2, cts.Token);
 			buffer.Clear();
@@ -715,6 +750,7 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 		try
 		{
 			var target = FileOperationsService.Rename(item.FullPath, name);
+			UndoService.Record(UndoService.ForRename(item.FullPath, target));
 			_pendingSelectPath = target;
 			await LoadAsync();
 		}
@@ -751,6 +787,7 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 
 		var op = _main.Operations.Start(Loc.Format("DeleteItemsDialogTitle", "Delete {0, plural, one {item} other {items}}", items.Count));
 		var errors = new List<string>();
+		var trashed = new List<TrashEntry>();
 		await Task.Run(() =>
 		{
 			foreach (var item in items)
@@ -762,7 +799,7 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 					else if (permanent)
 						FileOperationsService.DeletePermanently(item.FullPath);
 					else
-						TrashService.Default.Trash(item.FullPath);
+						trashed.Add(TrashService.Default.Trash(item.FullPath));
 				}
 				catch (Exception ex)
 				{
@@ -771,6 +808,8 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 			}
 		});
 		_main.Operations.Complete(op, errors.Count > 0 ? string.Join("\n", errors) : null);
+		if (trashed.Count > 0)
+			UndoService.Record(UndoService.ForTrash(trashed));
 
 		if (errors.Count > 0 && !permanent)
 		{
@@ -811,6 +850,7 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 		try
 		{
 			_pendingSelectPath = FileOperationsService.CreateFolder(CurrentPath!, name.Trim());
+			UndoService.Record(UndoService.ForCreate(_pendingSelectPath));
 			await LoadAsync();
 		}
 		catch (Exception ex)
@@ -830,6 +870,7 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 		try
 		{
 			_pendingSelectPath = FileOperationsService.CreateFile(CurrentPath!, name.Trim());
+			UndoService.Record(UndoService.ForCreate(_pendingSelectPath));
 			await LoadAsync();
 		}
 		catch (Exception ex)
@@ -977,35 +1018,133 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 		_main.RefreshTrashState();
 	}
 
+	// ---------------- Per-folder view ----------------
+
+	/// <summary>Sort column for this folder (per folder, defaults from Settings).</summary>
+	[ObservableProperty]
+	public partial SortColumn SortBy { get; private set; }
+
+	[ObservableProperty]
+	public partial bool SortDescending { get; private set; }
+
+	/// <summary>Group by (per folder; Downloads defaults to date modified, like Windows).</summary>
+	[ObservableProperty]
+	public partial GroupColumn GroupBy { get; private set; }
+
+	public bool IsGrouped => GroupBy != GroupColumn.None;
+
+	partial void OnGroupByChanged(GroupColumn value) => OnPropertyChanged(nameof(IsGrouped));
+
+	private readonly HashSet<string> _collapsedGroups = new(StringComparer.Ordinal);
+	private readonly Dictionary<string, GroupHeader> _groupHeaders = new(StringComparer.Ordinal);
+
+	/// <summary>Rebuilds <see cref="DisplayItems"/> from <see cref="Items"/> (group headers, collapsed groups).</summary>
+	public void RebuildDisplay()
+	{
+		var display = GroupingService.Build(Items, GroupBy, _collapsedGroups, DateTime.Now, _groupHeaders);
+		_groupHeaders.Clear();
+		foreach (var header in display.OfType<GroupHeader>())
+			_groupHeaders[header.Key] = header;
+		DisplayItems.Clear();
+		foreach (var entry in display)
+			DisplayItems.Add(entry);
+	}
+
+	/// <summary>Collapses or expands a group (click on its header). The selection is kept for items still shown.</summary>
+	public void ToggleGroup(GroupHeader header)
+	{
+		if (!_collapsedGroups.Remove(header.Key))
+			_collapsedGroups.Add(header.Key);
+		var selected = SelectedItems;
+		RebuildDisplay();
+		var visible = DisplayItems.OfType<FileItem>().ToHashSet();
+		var keep = selected.Where(visible.Contains).ToList();
+		Dispatcher.UIThread.Post(() => SelectionRequested?.Invoke(this, keep), DispatcherPriority.Background);
+	}
+
+	/// <summary>Changes how this folder is grouped (this folder only).</summary>
+	[RelayCommand]
+	private void SetGroup(GroupColumn group)
+	{
+		FolderViewService.SetGroup(CurrentPath, group);
+		_main.OnFolderViewChanged(ViewKey);
+	}
+
+	/// <summary>True when this folder has its own layout or sort instead of the defaults.</summary>
+	[ObservableProperty]
+	public partial bool HasCustomView { get; private set; }
+
+	private string ViewKey => FolderViewService.KeyFor(CurrentPath);
+
+	/// <summary>Shows the folder with its remembered layout and sort, or the defaults.</summary>
+	public void ApplyFolderView()
+	{
+		var view = FolderViewService.Get(CurrentPath);
+		var resort = view.SortBy != SortBy || view.SortDescending != SortDescending;
+		var regroup = view.GroupBy != GroupBy;
+		SortBy = view.SortBy;
+		SortDescending = view.SortDescending;
+		if (regroup)
+		{
+			GroupBy = view.GroupBy;
+			_collapsedGroups.Clear();
+			if (!resort && Items.Count > 0)
+				RebuildDisplay();
+		}
+		HasCustomView = view.IsCustom;
+		if (Layout != view.Layout)
+		{
+			Layout = view.Layout;
+			ThumbnailService.QueueThumbnails(Items.Where(i => i.Thumbnail is null), (int)GridIconSize * 2, _loadCts?.Token ?? default);
+		}
+		if (resort && Items.Count > 0)
+			Resort();
+	}
+
+	/// <summary>Changes the layout of this folder only; other folders keep theirs.</summary>
 	[RelayCommand]
 	private void SetLayout(LayoutMode mode)
 	{
-		Layout = mode;
-		SettingsService.Current.DefaultLayout = mode;
-		SettingsService.Save();
-		ThumbnailService.QueueThumbnails(Items.Where(i => i.Thumbnail is null), (int)GridIconSize * 2, _loadCts?.Token ?? default);
+		FolderViewService.SetLayout(CurrentPath, mode);
+		_main.OnFolderViewChanged(ViewKey);
 	}
 
 	[RelayCommand]
 	private void SetSort(SortColumn column)
 	{
-		if (SettingsService.Current.SortBy == column)
-			SettingsService.Current.SortDescending = !SettingsService.Current.SortDescending;
-		else
-		{
-			SettingsService.Current.SortBy = column;
-			SettingsService.Current.SortDescending = false;
-		}
-		SettingsService.Save();
-		_main.OnSortChanged();
+		var descending = SortBy == column && !SortDescending;
+		FolderViewService.SetSort(CurrentPath, column, descending);
+		_main.OnFolderViewChanged(ViewKey);
 	}
 
 	[RelayCommand]
 	private void SetSortDirection(bool descending)
 	{
-		SettingsService.Current.SortDescending = descending;
-		SettingsService.Save();
-		_main.OnSortChanged();
+		FolderViewService.SetSort(CurrentPath, SortBy, descending);
+		_main.OnFolderViewChanged(ViewKey);
+	}
+
+	/// <summary>This folder follows the default layout and sort again.</summary>
+	[RelayCommand]
+	private void ResetFolderView()
+	{
+		FolderViewService.Reset(CurrentPath);
+		_main.OnFolderViewChanged(ViewKey);
+	}
+
+	/// <summary>Called when the view of a folder changed (in this tab or another one).</summary>
+	public void OnFolderViewChanged(string key)
+	{
+		if (key == ViewKey)
+			ApplyFolderView();
+	}
+
+	/// <summary>Ctrl + mouse wheel: bigger or smaller items, in the order Details, List, small, medium, large icons.</summary>
+	public void StepLayout(int direction)
+	{
+		var next = (int)Layout + Math.Sign(direction);
+		if (next >= (int)LayoutMode.Details && next <= (int)LayoutMode.GridLarge && !IsHome)
+			SetLayout((LayoutMode)next);
 	}
 
 	/// <summary>Handles files dropped onto the layout or onto a folder item.</summary>

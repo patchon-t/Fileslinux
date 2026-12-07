@@ -62,9 +62,16 @@ public sealed class AppSettings
 	public bool ShowThumbnails { get; set; } = true;
 	public bool ShowDeleteConfirmation { get; set; } = true;
 	public bool ShowInfoPane { get; set; }
+	/// <summary>Windows-style motion (entrance animations, transitions). Off by default.</summary>
+	public bool EnableAnimations { get; set; }
+	/// <summary>False (default): tabs sit in the title bar with our own caption buttons, like Windows. True: use the desktop's title bar.</summary>
+	public bool UseSystemTitleBar { get; set; }
+	/// <summary>Icon style: "builtin", "system", "theme:NAME" or "pack:ID" (see IconService).</summary>
+	public string IconStyle { get; set; } = "builtin";
 	public bool IsSidebarOpen { get; set; } = true;
 	public double SidebarWidth { get; set; } = 240;
 	public double InfoPaneWidth { get; set; } = 300;
+	public double[]? DetailsColumnWidths { get; set; }
 	public LayoutMode DefaultLayout { get; set; } = LayoutMode.Details;
 	public SortColumn SortBy { get; set; } = SortColumn.Name;
 	public bool SortDescending { get; set; }
@@ -72,18 +79,18 @@ public sealed class AppSettings
 	public StartupBehavior Startup { get; set; } = StartupBehavior.OpenHome;
 	public List<string> LastSessionTabs { get; set; } = [];
 	public List<string>? PinnedFolders { get; set; }
+	/// <summary>Per-folder layout and sort (see FolderViewService).</summary>
+	public Dictionary<string, FolderViewSettings> FolderViews { get; set; } = new(StringComparer.Ordinal);
 	public string? TerminalCommand { get; set; }
 	public double WindowWidth { get; set; } = 1200;
 	public double WindowHeight { get; set; } = 760;
 	public bool WindowMaximized { get; set; }
 	public DragDropAction DragDropAction { get; set; } = DragDropAction.Automatic;
-	public bool EnableAnimations { get; set; }
-	/// <summary>Use the window manager's title bar instead of the app's own (with rounded corners).</summary>
-	public bool UseSystemTitleBar { get; set; }
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(AppSettings))]
+[JsonSerializable(typeof(Dictionary<string, FolderViewSettings>))]
 internal sealed partial class SettingsJsonContext : JsonSerializerContext;
 
 /// <summary>Loads and saves settings to $XDG_CONFIG_HOME/files/settings.json.</summary>

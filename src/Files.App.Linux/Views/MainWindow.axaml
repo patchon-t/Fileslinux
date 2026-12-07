@@ -3,8 +3,10 @@
 	x:Class="Files.App.Linux.Views.MainWindow"
 	xmlns="https://github.com/avaloniaui"
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:c="using:Files.App.Linux.Controls"
 	xmlns:ic="using:FluentIcons.Avalonia"
 	xmlns:m="using:Files.App.Linux.Models"
+	xmlns:s="using:Files.App.Linux.Services"
 	xmlns:v="using:Files.App.Linux.Views"
 	xmlns:vm="using:Files.App.Linux.ViewModels"
 	Title="{Binding WindowTitle}"
@@ -16,11 +18,10 @@
 	Background="{DynamicResource App.Theme.WindowBrush}"
 	Icon="/Assets/files.png">
 
-	<!--  Window frame. With the app's own title bar (default) it has Windows 11 style rounded corners.  -->
+	<!--  The frame rounds the window's corners when the app draws its own title bar (see MainWindow.UpdateWindowFrame).  -->
 	<Border
 		x:Name="WindowFrame"
 		Background="{DynamicResource App.Theme.WindowBrush}"
-		BorderBrush="{DynamicResource App.Theme.WindowBorderBrush}"
 		ClipToBounds="True">
 	<Panel>
 		<Grid RowDefinitions="Auto,Auto,*">
@@ -31,9 +32,9 @@
 				Height="40"
 				Background="{DynamicResource App.Theme.WindowBrush}"
 				ColumnDefinitions="Auto,Auto,*,Auto">
-				<!--  The empty part of the tab strip is the title bar: drag to move, double-click to maximize.  -->
+				<!--  Empty title-bar space: drag to move the window, double-click to maximize (custom title bar only)  -->
 				<Border
-					x:Name="TitleBarDragArea"
+					x:Name="DragArea"
 					Grid.ColumnSpan="4"
 					Background="Transparent" />
 				<ScrollViewer
@@ -114,21 +115,33 @@
 					ToolTip.Tip="{v:Loc NewTab, New tab}">
 					<ic:SymbolIcon FontSize="16" Symbol="Add" />
 				</Button>
-				<!--  Minimize / maximize / close, shown when the app draws its own title bar  -->
+
+				<!--  Caption buttons, like the Windows title bar (custom title bar only)  -->
 				<StackPanel
 					x:Name="CaptionButtons"
 					Grid.Column="3"
 					VerticalAlignment="Top"
-					IsVisible="False"
 					Orientation="Horizontal">
-					<Button x:Name="MinimizeButton" Classes="caption" ToolTip.Tip="{v:Loc Minimize, Minimize}">
+					<Button
+						x:Name="MinimizeButton"
+						Classes="caption"
+						ToolTip.Tip="{v:Loc Minimize, Minimize}">
 						<ic:SymbolIcon FontSize="14" Symbol="Subtract" />
 					</Button>
-					<Button x:Name="MaximizeButton" Classes="caption" ToolTip.Tip="{v:Loc Maximize, Maximize}">
-						<ic:SymbolIcon x:Name="MaximizeIcon" FontSize="13" Symbol="Maximize" />
+					<Button
+						x:Name="MaximizeButton"
+						Classes="caption"
+						ToolTip.Tip="{v:Loc Maximize, Maximize}">
+						<ic:SymbolIcon
+							x:Name="MaximizeIcon"
+							FontSize="14"
+							Symbol="Maximize" />
 					</Button>
-					<Button x:Name="CloseButton" Classes="caption close" ToolTip.Tip="{v:Loc Close, Close}">
-						<ic:SymbolIcon FontSize="15" Symbol="Dismiss" />
+					<Button
+						x:Name="CloseButton"
+						Classes="caption close"
+						ToolTip.Tip="{v:Loc Close, Close}">
+						<ic:SymbolIcon FontSize="14" Symbol="Dismiss" />
 					</Button>
 				</StackPanel>
 			</Grid>
@@ -144,37 +157,42 @@
 					Orientation="Horizontal"
 					Spacing="2">
 					<Button
-						Classes="subtle nav"
+						Classes="subtle nav anim-nav"
 						Command="{Binding ToggleSidebarCommand}"
 						ToolTip.Tip="{v:Loc ToggleSidebar, Toggle the sidebar}">
 						<ic:SymbolIcon FontSize="16" Symbol="PanelLeft" />
 					</Button>
 					<Button
 						x:Name="BackButton"
-						Classes="subtle nav"
+						Classes="subtle nav anim-back"
 						Command="{Binding SelectedTab.GoBackCommand, FallbackValue={x:Null}}"
 						ToolTip.Tip="{v:Loc Back, Back}">
 						<ic:SymbolIcon FontSize="16" Symbol="ArrowLeft" />
 					</Button>
 					<Button
 						x:Name="ForwardButton"
-						Classes="subtle nav"
+						Classes="subtle nav anim-forward"
 						Command="{Binding SelectedTab.GoForwardCommand, FallbackValue={x:Null}}"
 						ToolTip.Tip="{v:Loc Forward, Forward}">
 						<ic:SymbolIcon FontSize="16" Symbol="ArrowRight" />
 					</Button>
 					<Button
-						Classes="subtle nav"
+						Classes="subtle nav anim-up"
 						Command="{Binding SelectedTab.GoUpCommand, FallbackValue={x:Null}}"
 						IsEnabled="{Binding SelectedTab.CanGoUp, FallbackValue=False}"
 						ToolTip.Tip="{v:Loc Up, Up}">
 						<ic:SymbolIcon FontSize="16" Symbol="ArrowUp" />
 					</Button>
 					<Button
+						x:Name="RefreshButton"
 						Classes="subtle nav"
 						Command="{Binding SelectedTab.RefreshCommand, FallbackValue={x:Null}}"
 						ToolTip.Tip="{v:Loc Refresh, Refresh}">
-						<ic:SymbolIcon FontSize="16" Symbol="ArrowClockwise" />
+						<ic:SymbolIcon
+							x:Name="RefreshIcon"
+							FontSize="16"
+							RenderTransformOrigin="50%,50%"
+							Symbol="ArrowClockwise" />
 					</Button>
 				</StackPanel>
 
@@ -192,7 +210,7 @@
 						<Grid
 							x:Name="BreadcrumbHost"
 							Background="Transparent"
-							ColumnDefinitions="Auto,*">
+							ColumnDefinitions="Auto,*,48">
 							<ic:SymbolIcon
 								Margin="10,0,4,0"
 								FontSize="16"
@@ -201,6 +219,7 @@
 							<ScrollViewer
 								x:Name="BreadcrumbScroller"
 								Grid.Column="1"
+								HorizontalAlignment="Left"
 								HorizontalScrollBarVisibility="Hidden"
 								VerticalScrollBarVisibility="Disabled">
 								<ItemsControl x:Name="Breadcrumbs" ItemsSource="{Binding SelectedTab.Breadcrumbs, FallbackValue={x:Null}}">
@@ -224,7 +243,7 @@
 													Height="28"
 													Padding="0"
 													HorizontalContentAlignment="Center"
-													Classes="subtle"
+													Classes="subtle crumbchevron"
 													Click="OnBreadcrumbChevronClick"
 													IsVisible="{Binding !IsLast}">
 													<ic:SymbolIcon FontSize="10" Symbol="ChevronRight" />
@@ -242,9 +261,63 @@
 							Background="Transparent"
 							BorderThickness="0"
 							IsVisible="False"
-							Watermark="{v:Loc OmnibarPathModeTextPlaceholder, Enter a path to navigate to...}" />
+							Watermark="{v:Loc AddressBarPlaceholder, Type a path or a command such as cmd}" />
 					</Panel>
 				</Border>
+
+				<!--  Suggestions while typing in the address bar (folders, files, commands)  -->
+				<Popup
+					x:Name="SuggestionPopup"
+					Grid.Column="1"
+					IsLightDismissEnabled="False"
+					Placement="BottomEdgeAlignedLeft"
+					PlacementTarget="{Binding #Omnibar}"
+					VerticalOffset="4">
+					<Border
+						Padding="4"
+						Background="{DynamicResource App.Theme.DialogBrush}"
+						BorderBrush="{DynamicResource App.Theme.CardBorderBrush}"
+						BorderThickness="1"
+						BoxShadow="0 4 16 0 #30000000"
+						CornerRadius="8">
+						<ListBox
+							x:Name="SuggestionList"
+							MaxHeight="320"
+							Classes="subtle"
+							Focusable="False">
+							<ListBox.Styles>
+								<Style Selector="ListBoxItem">
+									<Setter Property="Focusable" Value="False" />
+								</Style>
+							</ListBox.Styles>
+							<ListBox.ItemTemplate>
+								<DataTemplate x:DataType="s:AddressSuggestion">
+									<Grid Height="32" Margin="8,0" Background="Transparent" ColumnDefinitions="Auto,*,Auto">
+										<ic:SymbolIcon
+											Margin="0,0,10,0"
+											FontSize="16"
+											Foreground="{DynamicResource App.Theme.IconBaseBrush}"
+											Symbol="{Binding Icon}" />
+										<TextBlock
+											Grid.Column="1"
+											VerticalAlignment="Center"
+											FontSize="13"
+											Text="{Binding Display}"
+											TextTrimming="CharacterEllipsis" />
+										<TextBlock
+											Grid.Column="2"
+											Margin="12,0,0,0"
+											VerticalAlignment="Center"
+											Classes="secondary"
+											FontSize="12"
+											IsVisible="{Binding HasDetail}"
+											Text="{Binding Detail}" />
+									</Grid>
+								</DataTemplate>
+							</ListBox.ItemTemplate>
+						</ListBox>
+					</Border>
+				</Popup>
 
 				<!--  Search  -->
 				<TextBox
@@ -294,7 +367,7 @@
 						</Button.Flyout>
 					</Button>
 					<Button
-						Classes="subtle nav"
+						Classes="subtle nav anim-settings"
 						Command="{Binding OpenSettingsCommand}"
 						ToolTip.Tip="{v:Loc Settings, Settings}">
 						<ic:SymbolIcon FontSize="16" Symbol="Settings" />
@@ -312,7 +385,6 @@
 					x:Name="SidebarList"
 					Padding="4,0,4,8"
 					Classes="subtle sidebar"
-					IsVisible="{Binding IsSidebarVisible}"
 					ItemsSource="{Binding Sidebar.Items}"
 					SelectedItem="{Binding Sidebar.SelectedItem, Mode=OneWay}"
 					SelectionMode="Single">
@@ -340,17 +412,11 @@
 									<ic:SymbolIcon
 										Grid.Column="1"
 										Margin="0,0,6,0"
+										Classes="sectionchevron"
+										Classes.collapsed="{Binding !IsExpanded}"
 										FontSize="10"
 										Foreground="{DynamicResource App.Theme.SecondaryTextBrush}"
-										IsVisible="{Binding IsExpanded}"
 										Symbol="ChevronDown" />
-									<ic:SymbolIcon
-										Grid.Column="1"
-										Margin="0,0,6,0"
-										FontSize="10"
-										Foreground="{DynamicResource App.Theme.SecondaryTextBrush}"
-										IsVisible="{Binding !IsExpanded}"
-										Symbol="ChevronRight" />
 								</Grid>
 								<!--  Item  -->
 								<Grid
@@ -370,7 +436,20 @@
 										FontSize="16"
 										Foreground="{Binding IconBrush}"
 										IconVariant="Filled"
+										IsVisible="{Binding ShowsSymbol}"
 										Symbol="{Binding Icon}" />
+									<ContentControl
+										Grid.Column="1"
+										Margin="6,0,9,0"
+										Content="{Binding Converter={x:Static c:DriveArt.Converter}, ConverterParameter=22}"
+										IsVisible="{Binding ShowsDriveArt}" />
+									<Image
+										Grid.Column="1"
+										Width="18"
+										Height="18"
+										Margin="8,0,11,0"
+										IsVisible="{Binding HasCustomIcon}"
+										Source="{Binding CustomIcon}" />
 									<TextBlock
 										Grid.Column="2"
 										VerticalAlignment="Center"
@@ -387,7 +466,6 @@
 					Grid.Column="1"
 					Width="4"
 					Classes="thin"
-					IsVisible="{Binding IsSidebarVisible}"
 					ResizeDirection="Columns" />
 
 				<Border
@@ -421,16 +499,21 @@
 				CornerRadius="8" />
 		</Panel>
 
-		<!--  Resize edges for the app's own title bar  -->
-		<Panel x:Name="ResizeGrips" IsVisible="False">
-			<Border Height="6" VerticalAlignment="Top" Background="Transparent" Cursor="TopSide" Tag="North" />
-			<Border Height="6" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomSide" Tag="South" />
-			<Border Width="6" HorizontalAlignment="Left" Background="Transparent" Cursor="LeftSide" Tag="West" />
-			<Border Width="6" HorizontalAlignment="Right" Background="Transparent" Cursor="RightSide" Tag="East" />
-			<Border Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" Cursor="TopLeftCorner" Tag="NorthWest" />
-			<Border Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent" Cursor="TopRightCorner" Tag="NorthEast" />
-			<Border Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomLeftCorner" Tag="SouthWest" />
-			<Border Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomRightCorner" Tag="SouthEast" />
+		<!--  Window outline and resize edges (custom title bar only)  -->
+		<Border
+			x:Name="WindowOutline"
+			BorderBrush="{DynamicResource App.Theme.OutlineBrush}"
+			BorderThickness="1"
+			IsHitTestVisible="False" />
+		<Panel x:Name="ResizeGrips">
+			<Border Height="5" VerticalAlignment="Top" Background="Transparent" Cursor="TopSide" Tag="North" />
+			<Border Height="5" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomSide" Tag="South" />
+			<Border Width="5" HorizontalAlignment="Left" Background="Transparent" Cursor="LeftSide" Tag="West" />
+			<Border Width="5" HorizontalAlignment="Right" Background="Transparent" Cursor="RightSide" Tag="East" />
+			<Border Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" Cursor="TopLeftCorner" Tag="NorthWest" />
+			<Border Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent" Cursor="TopRightCorner" Tag="NorthEast" />
+			<Border Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomLeftCorner" Tag="SouthWest" />
+			<Border Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomRightCorner" Tag="SouthEast" />
 		</Panel>
 	</Panel>
 	</Border>

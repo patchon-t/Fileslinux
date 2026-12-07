@@ -25,7 +25,7 @@ public static class FileIconService
 	private static Dictionary<string, string>? _genericIcons;
 	private static Dictionary<string, string>? _mimeIcons;
 	private static Dictionary<string, List<string>>? _defaults;
-	private static IconTheme? _theme;
+	private static AppIconTheme? _theme;
 
 	/// <summary>Overrides the data directories (tests).</summary>
 	public static IReadOnlyList<string>? DataDirsOverride { get; set; }
@@ -329,10 +329,10 @@ public static class FileIconService
 		return app?.Icon is { Length: > 0 } icon ? EnsureTheme().Find(icon, size) : null;
 	}
 
-	private static IconTheme EnsureTheme()
+	private static AppIconTheme EnsureTheme()
 	{
 		lock (Sync)
-			return _theme ??= new IconTheme(ThemeOverride ?? CurrentThemeName(), DataDirs().ToList());
+			return _theme ??= new AppIconTheme(ThemeOverride ?? CurrentThemeName(), DataDirs().ToList());
 	}
 
 	private static string CurrentThemeName()
@@ -408,7 +408,7 @@ public static class FileIconService
 }
 
 /// <summary>A freedesktop.org icon theme with its parents (Icon Theme Specification).</summary>
-internal sealed class IconTheme
+internal sealed class AppIconTheme
 {
 	private sealed record ThemeDir(string Path, int Size, int MinSize, int MaxSize, string Type, int Threshold, int Scale);
 
@@ -416,7 +416,7 @@ internal sealed class IconTheme
 	private readonly List<string> _pixmapDirs = [];
 	private readonly ConcurrentDictionary<string, string?> _found = new();
 
-	public IconTheme(string name, IReadOnlyList<string> dataDirs)
+	public AppIconTheme(string name, IReadOnlyList<string> dataDirs)
 	{
 		var baseDirs = new List<string> { System.IO.Path.Combine(XdgPaths.Home, ".icons") };
 		baseDirs.AddRange(dataDirs.Select(d => System.IO.Path.Combine(d, "icons")));

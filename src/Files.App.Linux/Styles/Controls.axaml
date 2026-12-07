@@ -1,5 +1,8 @@
 <!--  Copyright (c) Files Community. Licensed under the MIT License.  -->
-<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<Styles
+	xmlns="https://github.com/avaloniaui"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:ic="using:FluentIcons.Avalonia">
 
 	<Style Selector="Window">
 		<Setter Property="FontSize" Value="14" />
@@ -38,6 +41,48 @@
 	</Style>
 	<Style Selector="ToggleButton.subtle:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
 		<Setter Property="Background" Value="{DynamicResource App.Theme.SelectedItemBrush}" />
+	</Style>
+
+	<!--  Title bar caption buttons (minimize / maximize / close), sized like Windows  -->
+	<Style Selector="Button.caption">
+		<Setter Property="Width" Value="46" />
+		<Setter Property="Height" Value="32" />
+		<Setter Property="Padding" Value="0" />
+		<Setter Property="CornerRadius" Value="0" />
+		<Setter Property="BorderThickness" Value="0" />
+		<Setter Property="Background" Value="Transparent" />
+		<Setter Property="HorizontalContentAlignment" Value="Center" />
+		<Setter Property="VerticalContentAlignment" Value="Center" />
+		<Setter Property="Foreground" Value="{DynamicResource App.Theme.TextPrimaryBrush}" />
+	</Style>
+	<Style Selector="Button.caption:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+		<Setter Property="Background" Value="{DynamicResource App.Theme.SubtleHoverBrush}" />
+		<Setter Property="Foreground" Value="{DynamicResource App.Theme.TextPrimaryBrush}" />
+	</Style>
+	<Style Selector="Button.caption:pressed /template/ ContentPresenter#PART_ContentPresenter">
+		<Setter Property="Background" Value="{DynamicResource App.Theme.SubtlePressedBrush}" />
+	</Style>
+	<Style Selector="Button.caption.close:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+		<Setter Property="Background" Value="#C42B1C" />
+		<Setter Property="Foreground" Value="White" />
+	</Style>
+	<Style Selector="Button.caption.close:pressed /template/ ContentPresenter#PART_ContentPresenter">
+		<Setter Property="Background" Value="#C83C30" />
+		<Setter Property="Foreground" Value="White" />
+	</Style>
+
+	<!--  Chevrons: collapsed sidebar sections point right; a breadcrumb chevron points down while its menu is open  -->
+	<Style Selector="ic|SymbolIcon.sectionchevron">
+		<Setter Property="RenderTransform" Value="rotate(0deg)" />
+	</Style>
+	<Style Selector="ic|SymbolIcon.sectionchevron.collapsed">
+		<Setter Property="RenderTransform" Value="rotate(-90deg)" />
+	</Style>
+	<Style Selector="Button.crumbchevron ic|SymbolIcon">
+		<Setter Property="RenderTransform" Value="rotate(0deg)" />
+	</Style>
+	<Style Selector="Button.crumbchevron.open ic|SymbolIcon">
+		<Setter Property="RenderTransform" Value="rotate(90deg)" />
 	</Style>
 
 	<!--  Navigation buttons (back / forward / up / refresh)  -->
@@ -106,42 +151,20 @@
 		<Setter Property="Foreground" Value="{DynamicResource App.Theme.TextPrimaryBrush}" />
 	</Style>
 
-	<!--  Caption buttons (Windows 11 style) for the app's own title bar  -->
-	<Style Selector="Button.caption">
-		<Setter Property="Width" Value="46" />
-		<Setter Property="Height" Value="32" />
-		<Setter Property="Padding" Value="0" />
-		<Setter Property="CornerRadius" Value="0" />
-		<Setter Property="BorderThickness" Value="0" />
-		<Setter Property="Background" Value="Transparent" />
-		<Setter Property="HorizontalContentAlignment" Value="Center" />
-		<Setter Property="VerticalContentAlignment" Value="Center" />
-		<Setter Property="Foreground" Value="{DynamicResource App.Theme.TextPrimaryBrush}" />
-	</Style>
-	<Style Selector="Button.caption:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-		<Setter Property="Background" Value="{DynamicResource App.Theme.SubtleHoverBrush}" />
-	</Style>
-	<Style Selector="Button.caption:pressed /template/ ContentPresenter#PART_ContentPresenter">
-		<Setter Property="Background" Value="{DynamicResource App.Theme.SubtlePressedBrush}" />
-	</Style>
-	<Style Selector="Button.caption.close:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-		<Setter Property="Background" Value="#C42B1C" />
-		<Setter Property="Foreground" Value="White" />
-	</Style>
-	<Style Selector="Button.caption.close:pressed /template/ ContentPresenter#PART_ContentPresenter">
-		<Setter Property="Background" Value="#C83C30" />
-		<Setter Property="Foreground" Value="White" />
+	<!--  Folder (or sidebar item) under the pointer while dragging files onto it  -->
+	<Style Selector="ListBox.subtle ListBoxItem.droptarget /template/ ContentPresenter#PART_ContentPresenter">
+		<Setter Property="Background" Value="{DynamicResource App.Theme.SelectedItemHoverBrush}" />
+		<Setter Property="BorderBrush" Value="{DynamicResource App.Theme.AccentBrush}" />
+		<Setter Property="BorderThickness" Value="1" />
 	</Style>
 
-	<!--  Animations are off unless turned on in Settings: no transitions and no scroll inertia.  -->
-	<Style Selector="Window.noanimations :is(Control)">
-		<Setter Property="Transitions" Value="{x:Null}" />
+	<!--  Group headers in the layouts ("Last week", "Earlier this year"...): no hover or selection fill  -->
+	<Style Selector="ListBox.subtle ListBoxItem.groupheader">
+		<Setter Property="Focusable" Value="False" />
+		<Setter Property="Cursor" Value="Hand" />
 	</Style>
-	<Style Selector="Window.noanimations ListBox, Window.noanimations ScrollViewer">
-		<Setter Property="ScrollViewer.IsScrollInertiaEnabled" Value="False" />
-	</Style>
-	<Style Selector="Window.noanimations ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
-		<Setter Property="Transitions" Value="{x:Null}" />
+	<Style Selector="ListBox.subtle ListBoxItem.groupheader /template/ ContentPresenter#PART_ContentPresenter, ListBox.subtle ListBoxItem.groupheader:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.subtle ListBoxItem.groupheader:selected /template/ ContentPresenter#PART_ContentPresenter">
+		<Setter Property="Background" Value="Transparent" />
 	</Style>
 
 	<!--  File layout items  -->
@@ -232,6 +255,21 @@
 	<!--  Menu items  -->
 	<Style Selector="MenuItem">
 		<Setter Property="Padding" Value="11,7" />
+	</Style>
+
+	<!--  Drive usage bars, like "Devices and drives" in Windows: thick, flat, blue; red when almost full  -->
+	<Style Selector="ProgressBar.drive">
+		<Setter Property="Height" Value="16" />
+		<Setter Property="MinHeight" Value="16" />
+		<Setter Property="CornerRadius" Value="0" />
+		<Setter Property="Background" Value="{DynamicResource App.Theme.DriveTrackBrush}" />
+		<Setter Property="Foreground" Value="{DynamicResource App.Theme.DriveFillBrush}" />
+	</Style>
+	<Style Selector="ProgressBar.drive.low">
+		<Setter Property="Foreground" Value="{DynamicResource App.Theme.DriveLowBrush}" />
+	</Style>
+	<Style Selector="ProgressBar.drive /template/ Border">
+		<Setter Property="CornerRadius" Value="0" />
 	</Style>
 
 	<!--  Cards on the Home page  -->

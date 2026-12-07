@@ -43,19 +43,21 @@ Set `FILES_SCREENSHOT_DIR=/some/folder` when running the tests to save screensho
 
 | Area | What works |
 | --- | --- |
-| Window | Tabs (new, close, duplicate, reopen closed, close others/to the right, middle-click to open in a new tab), multiple windows, session restore, Windows 11 style title bar in the tab strip with rounded corners (needs a compositor; Settings > Appearance > "Use the system title bar" switches back to the window manager's), layout adapts to narrow windows (the sidebar hides itself, toolbar labels collapse) |
-| Navigation | Back/forward (with history menus), up, refresh, breadcrumb bar with sub-folder menus, editable path bar with Tab completion (`~` supported), mouse back/forward buttons |
+| Window | Drag tabs to reorder them, or drag a tab out of the tab bar to open it in its own window (it keeps its back/forward history). Tabs in the title bar with Windows-style minimize/maximize/close buttons (drag the empty area to move, double-click to maximize; Settings → Appearance → *Use the system title bar* switches back to the desktop's title bar; with a compositor the floating window has rounded corners, as on Windows 11), tabs (new, close, duplicate, reopen closed, close others/to the right, middle-click to open in a new tab), multiple windows, session restore. The layout adapts to narrow windows: the sidebar hides itself below 760 px (the sidebar button still shows it), toolbar labels then the Sort and Layout buttons collapse |
+| Navigation | Back/forward (with history menus), up, refresh, breadcrumb bar with sub-folder menus, mouse back/forward buttons |
+| Address bar | Click an empty part (or the folder icon, Ctrl+L, Alt+D, F4) to type. Like Windows: a path goes there (`~`, `..` and relative paths work), a file opens, **`cmd`** / `terminal` / `powershell` / `wt` opens a terminal in the current folder, a program runs in the current folder (`code .`, `gedit notes.txt`), and a command-line tool runs in a terminal that stays open (`ls -la`, `htop`, `./build.sh`). Suggestions appear while typing (Up/Down + Enter, Tab to fill in). Right-click: Edit address, Copy address, Open in Terminal |
 | Sidebar | Home, pinned folders (pin/unpin/reorder), Trash, drives with free space (auto-updates when USB drives are plugged in; free space refreshes every minute and after copy/move), eject removable drives, collapsible sections, drag and drop onto items |
-| Home page | Quick access, drives with usage bars, recent files (shared with GTK apps) |
-| Layouts | Details (sortable, resizable columns), List, Grid (small/medium/large) with image thumbnails |
-| Icons | Files show the icon of the app that opens them, as on Windows (the default app from `mimeapps.list`/`xdg-mime`, its icon from your icon theme, PNG or SVG); otherwise the theme's icon for the file type |
-| Files | Open, open with (installed apps from `.desktop` files), cut/copy/paste (also published to the system clipboard in the `x-special/gnome-copied-files` and `text/uri-list` formats other file managers use), rename, new folder/file, delete to trash or permanently, drag and drop of one or many files, within Files and to/from other apps (XDND): move within a drive and copy across drives by default, Shift to move, Ctrl to copy, drag with the right mouse button for a "Copy here / Move here" menu; the default can be changed in Settings, compress to ZIP, extract ZIP/TAR/TAR.GZ, copy path, open in terminal |
+| Home page | Quick access, drives (Windows 11-style drive pictures, a USB stick for removable drives, the distribution's logo or Tux on the system drive, thick blue usage bars that turn red when a drive is almost full), recent files (shared with GTK apps) |
+| Layouts | Details (sortable, resizable columns), List, Grid (small/medium/large) with image thumbnails. **Each folder remembers its own layout and sort**: a folder opens with the default from Settings until you change it there, and the change applies to that folder only (Layout menu → *Use the default view for this folder* undoes it; Settings → *Reset folder views* resets all). Ctrl + mouse wheel changes the item size. **Group by** (Sort menu, or right-click → Group by): name, date modified, date created, type or size, with collapsible group headers (Today, Yesterday, Earlier this week, Last week, Earlier this month, Last month, Earlier this year, Last year, A long time ago). Like Windows, **Downloads** opens grouped by date modified, newest first; other folders are not grouped unless you choose to, per folder |
+| Files | Open, open with (installed apps from `.desktop` files), cut/copy/paste (also published to the system clipboard in the `x-special/gnome-copied-files` and `text/uri-list` formats other file managers use), rename, new folder/file, delete to trash or permanently, drag and drop of one or many files, within Files and to/from other apps (XDND): move within a drive and copy across drives by default, Shift to move, Ctrl to copy, drag with the right mouse button for a "Copy here / Move here" menu, and the default can be changed in Settings; the target folder is highlighted with a "Move to …" label, drag-select box (press on empty space and drag), undo/redo for rename, new, copy, move and delete to trash, compress to ZIP, extract ZIP/TAR/TAR.GZ, copy path, open in terminal |
 | Trash | freedesktop.org Trash spec (same trash as GNOME/KDE/XFCE, including trash folders on other drives), restore, restore all, empty |
 | Search | Recursive search from the current folder, with `*`/`?` wildcards |
 | Details pane | Preview of images and text files, file details |
 | Properties | Size (with folder contents count), dates, symlink target, owner/group, editable permissions |
 | Status center | Progress for copy/move/delete/compress/extract, with cancel |
-| Settings | Theme (system/light/dark), language (all Windows translations), startup behavior, default layout, system or app title bar, animations (off by default), hidden files, file extensions, thumbnails, delete confirmation, folders first, drag and drop action, terminal command |
+| Animations | Windows (WinUI) motion: folder contents and Home widgets rise in, the sidebar slides, dialogs scale in, menus slide down, hover colors fade. Same timings and curves as Windows; off by default (Settings → Appearance → *Animations*). See [Animations reference](linux-animations.md) |
+| Icons | With Files' own icons, files show the icon of the app that opens them, as on Windows (the default app from `mimeapps.list`/`xdg-mime`, its icon from your icon theme, PNG or SVG), or else the file-type glyph. You can also choose your desktop's icon theme, any installed icon theme (Papirus, Adwaita…), or your own icon pack (one `icons.json` file). A pack can be imported from a `.zip` and installed as a system icon theme for all apps. See [Custom icons](linux-icons.md) |
+| Settings | Theme (system/light/dark), animations on/off (off by default), language (all Windows translations), startup behavior, default layout, hidden files, file extensions, thumbnails, delete confirmation, folders first, drag and drop action, terminal command |
 
 ### Keyboard shortcuts
 
@@ -66,10 +68,13 @@ Set `FILES_SCREENSHOT_DIR=/some/folder` when running the tests to save screensho
 | Ctrl+N | New window |
 | Alt+Left / Alt+Right / Alt+Up / Backspace | Back / forward / up / back |
 | Ctrl+L, Alt+D, F4 | Edit the path |
-| Ctrl+F, F3 | Search |
+| Ctrl+F, Ctrl+E, F3 | Search |
 | F5, Ctrl+R | Refresh |
 | Enter / Ctrl+Enter / Alt+Enter | Open / open in new tab / properties |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste |
+| Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | Undo / redo |
+| Ctrl+D | Move to trash |
+| Ctrl + mouse wheel | Bigger / smaller items |
 | Ctrl+Shift+C | Copy path |
 | F2 | Rename |
 | Delete / Shift+Delete | Move to trash / delete permanently |

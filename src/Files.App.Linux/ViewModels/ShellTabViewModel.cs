@@ -79,7 +79,7 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 
 	/// <summary>Null means Home; <see cref="TrashService.TrashUri"/> means the trash.</summary>
 	[ObservableProperty]
-	[NotifyPropertyChangedFor(nameof(IsHome), nameof(IsTrash), nameof(IsFolder), nameof(Title), nameof(TitleIcon), nameof(CanGoUp), nameof(CanCreateItems))]
+	[NotifyPropertyChangedFor(nameof(IsHome), nameof(IsTrash), nameof(IsFolder), nameof(Title), nameof(TitleIcon), nameof(TitleIconBrush), nameof(CanGoUp), nameof(CanCreateItems))]
 	public partial string? CurrentPath { get; private set; }
 
 	[ObservableProperty]
@@ -168,6 +168,9 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 			return SidebarViewModel.Describe(CurrentPath!).Name;
 		}
 	}
+
+	/// <summary>Color of the (filled) location icon in the tab and address bar, the same as in the sidebar.</summary>
+	public Avalonia.Media.IBrush TitleIconBrush => IsHome ? SidebarViewModel.HomeIconBrush : CurrentPath is { } path ? SidebarViewModel.Describe(path).Brush : SidebarViewModel.HomeIconBrush;
 
 	public Symbol TitleIcon => IsHome ? Symbol.Home : IsTrash ? Symbol.Delete : (CurrentPath is { } p ? SidebarViewModel.Describe(p).Icon : Symbol.Folder);
 

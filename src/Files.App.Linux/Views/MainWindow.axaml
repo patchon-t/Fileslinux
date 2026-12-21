@@ -24,6 +24,21 @@
 		Background="{DynamicResource App.Theme.WindowBrush}"
 		ClipToBounds="True">
 	<Panel>
+		<!--
+			Backdrop (Settings > Appearance > Window background, see MainWindow.UpdateBackdrop). Mica: the blurred
+			wallpaper, placed where the wallpaper is on screen, under a tint. Acrylic: only the tint; the compositor
+			blurs what is behind the window. The chrome brushes turn see-through; the file area stays a solid card.
+		-->
+		<Canvas
+			x:Name="BackdropHost"
+			IsHitTestVisible="False"
+			IsVisible="False">
+			<Image x:Name="BackdropImage" Stretch="Fill" />
+		</Canvas>
+		<Border
+			x:Name="BackdropTint"
+			IsHitTestVisible="False"
+			IsVisible="False" />
 		<Grid RowDefinitions="Auto,Auto,*">
 
 			<!--  Tab bar  -->
@@ -77,7 +92,8 @@
 									<ic:SymbolIcon
 										Margin="12,0,8,0"
 										FontSize="16"
-										Foreground="{DynamicResource App.Theme.IconBaseBrush}"
+										Foreground="{Binding TitleIconBrush}"
+										IconVariant="Filled"
 										Symbol="{Binding TitleIcon}" />
 									<TextBlock
 										Grid.Column="1"
@@ -214,7 +230,8 @@
 							<ic:SymbolIcon
 								Margin="10,0,4,0"
 								FontSize="16"
-								Foreground="{DynamicResource App.Theme.IconBaseBrush}"
+								Foreground="{Binding SelectedTab.TitleIconBrush, FallbackValue={x:Null}}"
+								IconVariant="Filled"
 								Symbol="{Binding SelectedTab.TitleIcon, FallbackValue=Home}" />
 							<ScrollViewer
 								x:Name="BreadcrumbScroller"
@@ -326,17 +343,17 @@
 					Width="260"
 					Height="34"
 					Margin="0,0,6,0"
-					Padding="10,7,10,6"
+					Padding="4,7,14,6"
 					VerticalContentAlignment="Center"
-					CornerRadius="6"
+					Classes="pill"
 					Watermark="{v:Loc Search, Search}">
-					<TextBox.InnerRightContent>
+					<TextBox.InnerLeftContent>
 						<ic:SymbolIcon
-							Margin="0,0,10,0"
+							Margin="14,0,4,0"
 							FontSize="14"
 							Foreground="{DynamicResource App.Theme.SecondaryTextBrush}"
 							Symbol="Search" />
-					</TextBox.InnerRightContent>
+					</TextBox.InnerLeftContent>
 				</TextBox>
 
 				<StackPanel

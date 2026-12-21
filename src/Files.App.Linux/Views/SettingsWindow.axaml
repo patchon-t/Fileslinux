@@ -26,7 +26,7 @@
 			<Setter Property="Padding" Value="16,12" />
 			<Setter Property="MinHeight" Value="64" />
 		</Style>
-		<Style Selector="Border.setting > Grid > ic|SymbolIcon">
+		<Style Selector="Border.setting > Grid > ic|SymbolIcon, Border.setting > StackPanel > Grid > ic|SymbolIcon">
 			<Setter Property="FontSize" Value="20" />
 			<Setter Property="Margin" Value="0,0,16,0" />
 			<Setter Property="VerticalAlignment" Value="Center" />
@@ -42,7 +42,7 @@
 				Margin="12,0,0,12"
 				Classes="title"
 				Text="{v:Loc Settings, Settings}" />
-			<ListBox Classes="subtle" SelectedIndex="{Binding Page}">
+			<ListBox Classes="subtle nav" SelectedIndex="{Binding Page}">
 				<ListBoxItem>
 					<StackPanel Margin="12,8" Orientation="Horizontal" Spacing="12">
 						<ic:SymbolIcon FontSize="16" Symbol="Settings" />
@@ -159,6 +159,98 @@
 									ItemsSource="{Binding Themes}"
 									SelectedItem="{Binding SelectedTheme}" />
 							</Grid>
+						</Border>
+						<Border Classes="setting">
+							<Grid ColumnDefinitions="Auto,*,Auto">
+								<ic:SymbolIcon Symbol="Blur" />
+								<StackPanel Grid.Column="1" VerticalAlignment="Center">
+									<TextBlock Text="{v:Loc WindowBackground, Window background}" />
+									<TextBlock
+										Classes="secondary"
+										FontSize="12"
+										Text="{v:Loc WindowBackgroundDescription, Mica blurs your wallpaper. Acrylic blurs the windows behind and needs a desktop with a blur effect such as KDE Plasma}"
+										TextWrapping="Wrap" />
+								</StackPanel>
+								<ComboBox
+									Grid.Column="2"
+									ItemsSource="{Binding Backdrops}"
+									SelectedItem="{Binding SelectedBackdrop}" />
+							</Grid>
+						</Border>
+						<Border Classes="setting">
+							<StackPanel Spacing="12">
+								<Grid ColumnDefinitions="Auto,*">
+									<ic:SymbolIcon Symbol="Color" />
+									<StackPanel Grid.Column="1" VerticalAlignment="Center">
+										<TextBlock Text="{v:Loc AccentColor, Accent color}" />
+										<TextBlock
+											Classes="secondary"
+											FontSize="12"
+											Text="{v:Loc AccentColorDescription, Used for selection and highlights and buttons}" />
+									</StackPanel>
+								</Grid>
+								<ItemsControl Margin="36,0,0,0" ItemsSource="{Binding AccentOptions}">
+									<ItemsControl.ItemsPanel>
+										<ItemsPanelTemplate>
+											<WrapPanel Orientation="Horizontal" />
+										</ItemsPanelTemplate>
+									</ItemsControl.ItemsPanel>
+									<ItemsControl.ItemTemplate>
+										<DataTemplate x:DataType="vm:AccentOption">
+											<Button
+												Width="40"
+												Height="40"
+												Margin="0,0,6,6"
+												Padding="0"
+												Classes="subtle swatch"
+												Classes.selected="{Binding IsSelected}"
+												Command="{Binding $parent[ItemsControl].((vm:SettingsViewModel)DataContext).SelectAccentCommand, FallbackValue={x:Null}}"
+												CommandParameter="{Binding}"
+												CornerRadius="20"
+												ToolTip.Tip="{Binding Name}">
+												<Panel>
+													<Ellipse
+														Width="28"
+														Height="28"
+														Fill="{Binding Brush}" />
+													<ic:SymbolIcon
+														FontSize="14"
+														Foreground="White"
+														IconVariant="Filled"
+														IsVisible="{Binding IsSystem}"
+														Symbol="Desktop" />
+													<Ellipse
+														Width="36"
+														Height="36"
+														IsVisible="{Binding IsSelected}"
+														Stroke="{DynamicResource App.Theme.TextPrimaryBrush}"
+														StrokeThickness="2" />
+												</Panel>
+											</Button>
+										</DataTemplate>
+									</ItemsControl.ItemTemplate>
+								</ItemsControl>
+								<StackPanel
+									Margin="36,0,0,0"
+									Orientation="Horizontal"
+									Spacing="8">
+									<TextBox
+										x:Name="CustomAccentBox"
+										Width="140"
+										Text="{Binding CustomAccent}"
+										Watermark="#RRGGBB">
+										<TextBox.KeyBindings>
+											<KeyBinding Command="{Binding ApplyCustomAccentCommand}" Gesture="Enter" />
+										</TextBox.KeyBindings>
+									</TextBox>
+									<Button Command="{Binding ApplyCustomAccentCommand}" Content="{v:Loc UseColor, Use color}" />
+									<TextBlock
+										VerticalAlignment="Center"
+										Foreground="{DynamicResource App.Theme.CriticalBrush}"
+										IsVisible="{Binding CustomAccentInvalid}"
+										Text="{v:Loc InvalidColor, Type a color like #0078D4}" />
+								</StackPanel>
+							</StackPanel>
 						</Border>
 						<Border Classes="setting">
 							<StackPanel Spacing="10">

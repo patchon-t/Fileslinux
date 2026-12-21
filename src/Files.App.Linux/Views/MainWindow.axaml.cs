@@ -71,6 +71,11 @@ public partial class MainWindow : Window
 				EndEditPath();
 		};
 		SearchBox.KeyDown += OnSearchBoxKeyDown;
+		SearchBox.PropertyChanged += (_, e) =>
+		{
+			if (e.Property == IsKeyboardFocusWithinProperty)
+				UpdateSearchWidth();
+		};
 
 		SidebarList.AddHandler(PointerReleasedEvent, OnSidebarPointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
 		SidebarList.ContextRequested += OnSidebarContextRequested;
@@ -111,6 +116,9 @@ public partial class MainWindow : Window
 			grip.PointerPressed += OnResizeGripPressed;
 		SettingsService.Changed += OnSettingsChanged;
 		ApplyTitleBar();
+		PositionChanged += (_, _) => PositionBackdrop();
+		ActualThemeVariantChanged += (_, _) => LoadMica();
+		Opened += (_, _) => LoadMica();
 		SizeChanged += (_, e) => UpdateResponsiveLayout(e.NewSize.Width);
 
 		// Tabs: drag to reorder; drag out of the tab bar to open the tab in its own window.
@@ -122,7 +130,12 @@ public partial class MainWindow : Window
 		RefreshButton.Click += (_, _) => SpinRefreshIcon();
 	}
 
-	private void OnSettingsChanged(object? sender, EventArgs e) => ApplyTitleBar();
+	private void OnSettingsChanged(object? sender, EventArgs e)
+	{
+		ApplyTitleBar();
+		if (SettingsService.Current.Backdrop != _loadedBackdrop)
+			LoadMica();
+	}
 
 	/// <summary>All open Files windows (tabs can be dragged out into new ones).</summary>
 	public static List<MainWindow> OpenWindows { get; } = [];
@@ -136,13 +149,112 @@ public partial class MainWindow : Window
 	private void ApplyTitleBar()
 	{
 		var custom = UsesCustomTitleBar;
+		var acrylic = SettingsService.Current.Backdrop == BackdropKind.Acrylic;
 		WindowDecorations = custom ? WindowDecorations.None : WindowDecorations.Full;
 		// A transparent window lets the frame's corners be rounded, as on Windows 11; without a compositor they stay square.
-		TransparencyLevelHint = custom ? [WindowTransparencyLevel.Transparent] : [];
-		Background = custom ? Brushes.Transparent : WindowFrame.Background;
+		// Acrylic asks the compositor to blur what is behind the window (KDE's _KDE_NET_WM_BLUR_BEHIND_REGION).
+		TransparencyLevelHint = acrylic ? [WindowTransparencyLevel.Blur, WindowTransparencyLevel.Transparent]
+			: custom ? [WindowTransparencyLevel.Transparent] : [];
+		Background = custom || acrylic ? Brushes.Transparent : WindowFrame.Background;
 		CaptionButtons.IsVisible = custom;
 		DragArea.IsHitTestVisible = custom;
 		UpdateWindowFrame();
+		UpdateBackdrop();
+	}
+
+	// ---------------- Backdrop (Mica / Acrylic) ----------------
+
+	private Avalonia.Media.Imaging.Bitmap? _mica;
+	private PixelSize _micaScreenSize;
+	private BackdropKind _loadedBackdrop = (BackdropKind)(-1);
+	private int _micaVersion;
+	private ResourceDictionary? _backdropResources;
+
+	/// <summary>The backdrop that is showing now (Solid when the wallpaper can't be read or blur isn't available).</summary>
+	internal BackdropKind ActualBackdrop { get; private set; }
+
+	/// <summary>Builds (or reuses) the blurred wallpaper for this window's screen, then shows it.</summary>
+	private async void LoadMica()
+	{
+		_loadedBackdrop = SettingsService.Current.Backdrop;
+		var version = ++_micaVersion;
+		var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+		if (_loadedBackdrop == BackdropKind.Solid || screen is null)
+		{
+			_mica = null;
+			UpdateBackdrop();
+			return;
+		}
+		var size = screen.Bounds.Size;
+		var bitmap = await BackdropService.GetMicaAsync(ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark, size.Width, size.Height);
+		if (version != _micaVersion)
+			return;
+		_mica = bitmap;
+		_micaScreenSize = size;
+		BackdropImage.Source = bitmap;
+		UpdateBackdrop();
+	}
+
+	private void UpdateBackdrop()
+	{
+		var mode = SettingsService.Current.Backdrop;
+		var acrylic = mode == BackdropKind.Acrylic && ActualTransparencyLevel == WindowTransparencyLevel.Blur;
+		// Acrylic falls back to Mica when the compositor can't blur.
+		var mica = !acrylic && mode != BackdropKind.Solid && _mica is not null;
+		ActualBackdrop = acrylic ? BackdropKind.Acrylic : mica ? BackdropKind.Mica : BackdropKind.Solid;
+
+		BackdropHost.IsVisible = mica;
+		BackdropTint.IsVisible = mica || acrylic;
+		BackdropTint.Bind(Border.BackgroundProperty, this.GetResourceObservable(acrylic ? "App.Theme.AcrylicTintBrush" : "App.Theme.MicaTintBrush"));
+
+		_backdropResources ??= BuildBackdropResources();
+		var merged = Resources.MergedDictionaries;
+		if (mica || acrylic)
+		{
+			if (!merged.Contains(_backdropResources))
+				merged.Add(_backdropResources);
+		}
+		else
+		{
+			merged.Remove(_backdropResources);
+		}
+		if (mica)
+			PositionBackdrop();
+	}
+
+	/// <summary>The chrome brushes over a backdrop: the tab strip is clear, the address bar and sidebar a light layer (LayerOnMicaBaseAlt).</summary>
+	private static ResourceDictionary BuildBackdropResources()
+	{
+		static ResourceDictionary Theme(string layer) => new()
+		{
+			["App.Theme.WindowBrush"] = Brushes.Transparent,
+			["App.Theme.ChromeBrush"] = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse(layer)),
+			["App.Theme.TabSelectedBrush"] = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse(layer)),
+		};
+		var resources = new ResourceDictionary();
+		resources.ThemeDictionaries[Avalonia.Styling.ThemeVariant.Light] = Theme("#4DFFFFFF");
+		resources.ThemeDictionaries[Avalonia.Styling.ThemeVariant.Dark] = Theme("#0DFFFFFF");
+		return resources;
+	}
+
+	/// <summary>Lines the blurred wallpaper up with the real one, so the window looks like it shows the desktop through it.</summary>
+	private void PositionBackdrop()
+	{
+		if (_mica is null || !BackdropHost.IsVisible)
+			return;
+		var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+		if (screen is null)
+			return;
+		if (screen.Bounds.Size != _micaScreenSize)
+		{
+			LoadMica();
+			return;
+		}
+		var scale = RenderScaling;
+		BackdropImage.Width = screen.Bounds.Width / scale;
+		BackdropImage.Height = screen.Bounds.Height / scale;
+		Canvas.SetLeft(BackdropImage, (screen.Bounds.X - Position.X) / scale);
+		Canvas.SetTop(BackdropImage, (screen.Bounds.Y - Position.Y) / scale);
 	}
 
 	private void UpdateWindowFrame()
@@ -151,7 +263,7 @@ public partial class MainWindow : Window
 		var normal = WindowState == WindowState.Normal;
 		ResizeGrips.IsVisible = custom && normal;
 		WindowOutline.IsVisible = custom && normal;
-		var rounded = custom && normal && ActualTransparencyLevel == WindowTransparencyLevel.Transparent ? WindowCornerRadius : 0;
+		var rounded = custom && normal && ActualTransparencyLevel != WindowTransparencyLevel.None ? WindowCornerRadius : 0;
 		WindowFrame.CornerRadius = new CornerRadius(rounded);
 		WindowOutline.CornerRadius = new CornerRadius(rounded);
 		MaximizeIcon.Symbol = WindowState == WindowState.Maximized ? FluentIcons.Common.Symbol.SquareMultiple : FluentIcons.Common.Symbol.Maximize;
@@ -162,7 +274,11 @@ public partial class MainWindow : Window
 	{
 		base.OnPropertyChanged(change);
 		if ((change.Property == WindowStateProperty || change.Property == ActualTransparencyLevelProperty) && MaximizeIcon is not null)
+		{
 			UpdateWindowFrame();
+			if (change.Property == ActualTransparencyLevelProperty)
+				UpdateBackdrop();
+		}
 		else if (change.Property == SidebarPaneWidthProperty && ContentGrid is not null)
 			ContentGrid.ColumnDefinitions[0].Width = new GridLength(Math.Max(0, SidebarPaneWidth));
 	}
@@ -395,9 +511,19 @@ public partial class MainWindow : Window
 	public const double SidebarAutoHideWidth = 760;
 
 	private bool _wasNarrow;
+	private double _searchRestWidth = 260;
+	private double _lastWidth = 1200;
+
+	/// <summary>The pill search box widens while it has focus (animated by Motion.axaml).</summary>
+	private void UpdateSearchWidth()
+	{
+		var focused = SearchBox.IsKeyboardFocusWithin;
+		SearchBox.Width = focused ? Math.Clamp(_lastWidth * 0.32, _searchRestWidth, 360) : _searchRestWidth;
+	}
 
 	private void UpdateResponsiveLayout(double width)
 	{
+		_lastWidth = width;
 		if (_vm is not null)
 		{
 			var narrow = width < SidebarAutoHideWidth;
@@ -407,7 +533,8 @@ public partial class MainWindow : Window
 				_vm.IsSidebarAutoHidden = narrow;
 			}
 		}
-		SearchBox.Width = Math.Clamp(width * 0.22, 120, 260);
+		_searchRestWidth = Math.Clamp(width * 0.22, 120, 260);
+		UpdateSearchWidth();
 		if (_vm?.IsSidebarVisible == true)
 			UpdateSidebarColumn();
 	}

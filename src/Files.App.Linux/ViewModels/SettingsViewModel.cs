@@ -19,6 +19,21 @@ public sealed record EnumOption<T>(T Value, string Name)
 	public override string ToString() => Name;
 }
 
+/// <summary>One accent color swatch in Settings. A null <see cref="Hex"/> follows the desktop's accent.</summary>
+public sealed partial class AccentOption(string? hex, string name, Avalonia.Media.Color color) : ObservableObject
+{
+	public string? Hex { get; } = hex;
+
+	public string Name { get; } = name;
+
+	public Avalonia.Media.IBrush Brush { get; } = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(color);
+
+	public bool IsSystem => Hex is null;
+
+	[ObservableProperty]
+	public partial bool IsSelected { get; set; }
+}
+
 public sealed partial class SettingsViewModel : ObservableObject
 {
 	private readonly AppSettings _s = SettingsService.Current;
@@ -82,6 +97,72 @@ public sealed partial class SettingsViewModel : ObservableObject
 		LoadIconStyles();
 		UseSystemTitleBar = _s.UseSystemTitleBar;
 		TerminalCommand = _s.TerminalCommand ?? string.Empty;
+
+		Backdrops =
+		[
+			new(BackdropKind.Mica, Loc.Get("BackdropMica", "Mica (blurred wallpaper)")),
+			new(BackdropKind.Acrylic, Loc.Get("BackdropAcrylic", "Acrylic (blur what is behind)")),
+			new(BackdropKind.Solid, Loc.Get("BackdropSolid", "Solid color")),
+		];
+		SelectedBackdrop = Backdrops.FirstOrDefault(b => b.Value == _s.Backdrop) ?? Backdrops[0];
+
+		var system = AccentService.SystemAccent();
+		AccentOptions = [new AccentOption(null, Loc.Get("AccentSystem", "Desktop accent") + (system is null ? " (" + Loc.Get("AccentNone", "none, uses blue") + ")" : string.Empty), system ?? AccentService.Presets[0].Color)];
+		foreach (var preset in AccentService.Presets)
+			AccentOptions.Add(new AccentOption(AccentService.ToHex(preset.Color), preset.Name, preset.Color));
+		CustomAccent = _s.AccentColor ?? string.Empty;
+		MarkSelectedAccent();
+	}
+
+	public List<EnumOption<BackdropKind>> Backdrops { get; }
+
+	[ObservableProperty]
+	public partial EnumOption<BackdropKind> SelectedBackdrop { get; set; }
+
+	partial void OnSelectedBackdropChanged(EnumOption<BackdropKind> value)
+	{
+		if (value is null || value.Value == _s.Backdrop)
+			return;
+		Update(() => _s.Backdrop = value.Value);
+	}
+
+	public List<AccentOption> AccentOptions { get; }
+
+	/// <summary>The text box for any color (#RRGGBB).</summary>
+	[ObservableProperty]
+	public partial string CustomAccent { get; set; } = string.Empty;
+
+	[ObservableProperty]
+	public partial bool CustomAccentInvalid { get; set; }
+
+	[RelayCommand]
+	private void SelectAccent(AccentOption option) => SetAccent(option.Hex);
+
+	[RelayCommand]
+	private void ApplyCustomAccent()
+	{
+		if (!AccentService.TryParse(CustomAccent, out var color))
+		{
+			CustomAccentInvalid = true;
+			return;
+		}
+		SetAccent(AccentService.ToHex(color));
+	}
+
+	private void SetAccent(string? hex)
+	{
+		CustomAccentInvalid = false;
+		_s.AccentColor = hex;
+		CustomAccent = hex ?? string.Empty;
+		AccentService.Apply(hex);
+		MarkSelectedAccent();
+		SettingsService.Save();
+	}
+
+	private void MarkSelectedAccent()
+	{
+		foreach (var option in AccentOptions)
+			option.IsSelected = string.Equals(option.Hex, _s.AccentColor, StringComparison.OrdinalIgnoreCase);
 	}
 
 	public List<EnumOption<AppTheme>> Themes { get; }

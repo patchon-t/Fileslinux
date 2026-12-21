@@ -205,4 +205,13 @@
 	<Style Selector="ListBox.subtle ListBoxItem.droptarget /template/ ContentPresenter#PART_ContentPresenter">
 		<Setter Property="RenderTransform" Value="scale(1.02)" />
 	</Style>
+	<!--  The pill search box widens while you search (WinUI ControlNormalAnimationDuration, decelerate)  -->
+	<Style Selector="TextBox.pill">
+		<Setter Property="Transitions">
+			<Transitions>
+				<DoubleTransition Easing="0.1,0.9,0.2,1" Property="Width" Duration="0:0:0.25" />
+			</Transitions>
+		</Setter>
+	</Style>
+
 </Styles>

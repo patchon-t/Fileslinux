@@ -54,6 +54,24 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
 	public OperationsViewModel Operations { get; } = new();
 
+	/// <summary>Set when this window is a file dialog (an app asked where to save or what to open).</summary>
+	public FilePickerViewModel? Picker { get; private set; }
+
+	public bool IsPicker => Picker is not null;
+
+	private string TitleFor(ShellTabViewModel tab) => Picker is { } p ? $"{p.Title} - {tab.Title}" : $"{tab.Title} - Files";
+
+	/// <summary>Turns this window into a file dialog that starts in the request's folder.</summary>
+	public FilePickerViewModel StartPicker(FilePickerRequest request)
+	{
+		Picker = new FilePickerViewModel(this, request);
+		OnPropertyChanged(nameof(Picker));
+		OnPropertyChanged(nameof(IsPicker));
+		OpenTab(Picker.StartFolder);
+		SelectedTab = Tabs[0];
+		return Picker;
+	}
+
 	[ObservableProperty]
 	public partial ShellTabViewModel? SelectedTab { get; set; }
 
@@ -71,7 +89,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 		if (value is null)
 			return;
 		Sidebar.SyncSelection(value.CurrentPath);
-		WindowTitle = $"{value.Title} - Files";
+		WindowTitle = TitleFor(value);
 		value.UpdateCanPaste();
 		if (IsInfoPaneOpen)
 			value.RefreshPreview();
@@ -123,7 +141,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 		tab.PropertyChanged += (s, e) =>
 		{
 			if (e.PropertyName == nameof(ShellTabViewModel.Title) && s == SelectedTab)
-				WindowTitle = $"{tab.Title} - Files";
+				WindowTitle = TitleFor(tab);
 		};
 		tab.NavigateTo(path, addToHistory: false);
 		if (activate)
@@ -326,7 +344,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 		if (tab != SelectedTab)
 			return;
 		Sidebar.SyncSelection(tab.CurrentPath);
-		WindowTitle = $"{tab.Title} - Files";
+		WindowTitle = TitleFor(tab);
 	}
 
 	public void OnPinnedChanged()

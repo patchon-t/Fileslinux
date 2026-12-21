@@ -446,6 +446,8 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 	private void ApplyItems(List<FileItem> items, HashSet<string>? reselect)
 	{
 		var comparer = FileSystemService.GetComparer(SortBy, SortDescending, SettingsService.Current.FoldersFirst);
+		if (_main.Picker is { } picker)
+			items.RemoveAll(i => !picker.Shows(i));
 		items.Sort(comparer);
 		_allItems = items;
 
@@ -621,6 +623,7 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 	public void SetSelection(IReadOnlyList<FileItem> items)
 	{
 		SelectedItems = items;
+		_main.Picker?.OnSelectionChanged(items);
 		HasSelection = items.Count > 0;
 		IsSingleSelection = items.Count == 1;
 		SelectionIsArchive = items.Count == 1 && !items[0].IsDirectory && FileTypes.IsArchive(items[0].Name);
@@ -696,6 +699,9 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 			NavigateTo(item.FullPath);
 			return;
 		}
+
+		if (_main.Picker is { } picker && picker.TryPickItem(item))
+			return;
 
 		try
 		{

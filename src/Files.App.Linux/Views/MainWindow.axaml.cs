@@ -541,6 +541,9 @@ public partial class MainWindow : Window
 
 	private void SaveWindowState()
 	{
+		// A file dialog window doesn't change the size or tabs Files opens with next time.
+		if (_vm?.IsPicker == true)
+			return;
 		var s = SettingsService.Current;
 		s.WindowMaximized = WindowState == WindowState.Maximized;
 		if (WindowState == WindowState.Normal)
@@ -1193,6 +1196,9 @@ public partial class MainWindow : Window
 			case Key.Back:
 				tab.GoBackCommand.Execute(null);
 				break;
+			case Key.Escape when _vm.Picker is { } picker && tab.SelectedItems.Count == 0:
+				picker.Cancel();
+				break;
 			case Key.Escape:
 				tab.ClearSelectionCommand.Execute(null);
 				break;
@@ -1208,6 +1214,46 @@ public partial class MainWindow : Window
 	}
 
 	private void OpenNewWindow() => OpenWindowAt(Tab?.CurrentPath);
+
+	/// <summary>
+	/// Opens Files as a file dialog (Save as / Open / Select folder) and waits for the choice; null when cancelled.
+	/// Apps reach this through the xdg-desktop-portal FileChooser (see <see cref="Services.DBusIntegration"/>).
+	/// </summary>
+	public static Task<FilePickerResult?> OpenPicker(FilePickerRequest request)
+	{
+		var vm = new MainWindowViewModel();
+		var window = new MainWindow { DataContext = vm };
+		var picker = vm.StartPicker(request);
+		window.Width = Math.Min(window.Width, 960);
+		window.Height = Math.Min(window.Height, 640);
+		window.WindowState = WindowState.Normal;
+		window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+		picker.Finished += (_, _) => window.Close();
+		window.Closing += (_, _) => picker.Cancel();
+		window.Opened += (_, _) =>
+		{
+			window.Activate();
+			if (picker.ShowsFileName)
+			{
+				// Saving: select the name without its extension, so typing replaces just the name, as on Windows.
+				window.PickerNameBox.Focus();
+				var name = window.PickerNameBox.Text ?? string.Empty;
+				var dot = picker.IsSave ? name.LastIndexOf('.') : -1;
+				window.PickerNameBox.SelectionStart = 0;
+				window.PickerNameBox.SelectionEnd = dot > 0 ? dot : name.Length;
+			}
+		};
+		window.PickerNameBox.KeyDown += (_, e) =>
+		{
+			if (e.Key == Key.Enter)
+			{
+				picker.AcceptCommand.Execute(null);
+				e.Handled = true;
+			}
+		};
+		window.Show();
+		return picker.Completion;
+	}
 
 	/// <summary>Opens a new Files window at <paramref name="path"/> (Home when null).</summary>
 	public static MainWindow OpenWindowAt(string? path)

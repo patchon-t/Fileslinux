@@ -39,7 +39,7 @@
 			x:Name="BackdropTint"
 			IsHitTestVisible="False"
 			IsVisible="False" />
-		<Grid RowDefinitions="Auto,Auto,*">
+		<Grid RowDefinitions="Auto,Auto,*,Auto">
 
 			<!--  Tab bar  -->
 			<Grid
@@ -495,6 +495,57 @@
 					<v:ShellView x:Name="Shell" DataContext="{Binding SelectedTab}" />
 				</Border>
 			</Grid>
+
+			<!--
+				File dialog bar (when an app such as a web browser asks where to save a download, or which file to
+				open): name, file type, then Save/Open and Cancel, like the file picker in Files on Windows.
+			-->
+			<Border
+				x:Name="PickerBar"
+				Grid.Row="3"
+				Padding="12,10"
+				Background="{DynamicResource App.Theme.ChromeBrush}"
+				BorderBrush="{DynamicResource App.Theme.CardBorderBrush}"
+				BorderThickness="0,1,0,0"
+				IsVisible="{Binding IsPicker}">
+				<Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" DataContext="{Binding Picker}" x:DataType="vm:FilePickerViewModel">
+					<TextBlock
+						Margin="0,0,10,0"
+						VerticalAlignment="Center"
+						IsVisible="{Binding ShowsFileName}"
+						Text="{v:Loc FileName, 'File name:'}" />
+					<TextBox
+						x:Name="PickerNameBox"
+						Grid.Column="1"
+						IsVisible="{Binding ShowsFileName}"
+						Text="{Binding FileName}" />
+					<ComboBox
+						x:Name="PickerFilterBox"
+						Grid.Column="2"
+						MinWidth="180"
+						Margin="8,0,0,0"
+						IsVisible="{Binding HasFilters}"
+						ItemsSource="{Binding Filters}"
+						SelectedItem="{Binding SelectedFilter}" />
+					<Button
+						x:Name="PickerAcceptButton"
+						Grid.Column="3"
+						MinWidth="96"
+						Margin="8,0,0,0"
+						Classes="accent"
+						Command="{Binding AcceptCommand}"
+						Content="{Binding AcceptLabel}"
+						HorizontalContentAlignment="Center" />
+					<Button
+						x:Name="PickerCancelButton"
+						Grid.Column="4"
+						MinWidth="96"
+						Margin="8,0,0,0"
+						Command="{Binding CancelCommand}"
+						Content="{v:Loc Cancel, Cancel}"
+						HorizontalContentAlignment="Center" />
+				</Grid>
+			</Border>
 		</Grid>
 
 		<!--  Dialog host (ContentDialog-style overlay)  -->

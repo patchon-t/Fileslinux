@@ -41,6 +41,10 @@ dotnet publish "$ROOT/src/Files.App.Linux/Files.App.Linux.csproj" \
 install -m 755 "$HERE/files.sh" "$STAGE/usr/bin/files"
 install -m 644 "$HERE/files-app.desktop" "$STAGE/usr/share/applications/files-app.desktop"
 install -m 644 "$HERE/files-app.metainfo.xml" "$STAGE/usr/share/metainfo/files-app.metainfo.xml"
+# File dialogs for browsers and other apps (xdg-desktop-portal FileChooser backend, started on demand by D-Bus).
+# Nothing changes until the user turns it on in Settings > Files & folders.
+install -D -m 644 "$HERE/files.portal" "$STAGE/usr/share/xdg-desktop-portal/portals/files.portal"
+install -D -m 644 "$HERE/org.freedesktop.impl.portal.desktop.files.service" "$STAGE/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.files.service"
 for size in 32 48 64 128 256; do
 	dir="$STAGE/usr/share/icons/hicolor/${size}x${size}/apps"
 	mkdir -p "$dir"

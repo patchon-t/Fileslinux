@@ -93,6 +93,8 @@ public sealed partial class SettingsViewModel : ObservableObject
 		ShowThumbnails = _s.ShowThumbnails;
 		ShowDeleteConfirmation = _s.ShowDeleteConfirmation;
 		FoldersFirst = _s.FoldersFirst;
+		_useForFileDialogs = DesktopIntegration.IsFileDialogEnabled;
+		_useForShowInFolder = DesktopIntegration.IsShowInFolderEnabled;
 		EnableAnimations = _s.EnableAnimations;
 		LoadIconStyles();
 		UseSystemTitleBar = _s.UseSystemTitleBar;
@@ -427,6 +429,43 @@ public sealed partial class SettingsViewModel : ObservableObject
 			SettingsService.NotifyChanged();
 		else
 			SettingsService.Save();
+	}
+
+	private bool _useForFileDialogs;
+	private bool _useForShowInFolder;
+
+	/// <summary>Files opens when apps ask where to save (web browser downloads) or what to open.</summary>
+	public bool UseForFileDialogs
+	{
+		get => _useForFileDialogs;
+		set => SetIntegration(ref _useForFileDialogs, value, DesktopIntegration.SetFileDialog);
+	}
+
+	/// <summary>"Show in folder" in web browsers and other apps opens Files with the file selected.</summary>
+	public bool UseForShowInFolder
+	{
+		get => _useForShowInFolder;
+		set => SetIntegration(ref _useForShowInFolder, value, DesktopIntegration.SetShowInFolder);
+	}
+
+	[ObservableProperty]
+	public partial string? IntegrationError { get; set; }
+
+	private void SetIntegration(ref bool field, bool value, Action<bool> apply, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
+	{
+		if (field == value)
+			return;
+		try
+		{
+			apply(value);
+			field = value;
+			IntegrationError = null;
+		}
+		catch (Exception ex)
+		{
+			IntegrationError = ex.Message;
+		}
+		OnPropertyChanged(name);
 	}
 
 	/// <summary>Every folder goes back to the default layout and sort.</summary>

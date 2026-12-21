@@ -10,6 +10,28 @@ using Files.App.Linux.Services;
 
 namespace Files.App.Linux.Helpers;
 
+/// <summary>How a page change animates (WinUI navigation transitions).</summary>
+public enum PageTransition
+{
+	/// <summary>No animation (refresh of the same folder).</summary>
+	None,
+
+	/// <summary>Opening a sub-folder: the page grows into place (DrillInNavigationTransition).</summary>
+	DrillIn,
+
+	/// <summary>Going up to a parent folder: the page settles from slightly larger.</summary>
+	DrillOut,
+
+	/// <summary>Switching to another section (sidebar, Home, search): slides in from the right.</summary>
+	SlideFromRight,
+
+	/// <summary>Going back to another section: slides in from the left.</summary>
+	SlideFromLeft,
+
+	/// <summary>Switching tabs or layouts: a quick cross-fade.</summary>
+	Fade,
+}
+
 /// <summary>
 /// Motion tokens and helpers that reproduce the WinUI (Windows 11 Fluent) animations used by the Windows app.
 /// See docs/linux-animations.md for where each one is used.
@@ -37,8 +59,14 @@ public static class Motion
 	/// <summary>Distance items travel when they enter (EntranceThemeTransition-style).</summary>
 	public const double EntranceOffset = 28;
 
-	/// <summary>Delay between items in a staggered entrance.</summary>
-	public static readonly TimeSpan StaggerStep = TimeSpan.FromMilliseconds(14);
+	/// <summary>Distance a page slides when switching sections (SlideNavigationTransition).</summary>
+	public const double PageSlideOffset = 48;
+
+	/// <summary>Scale a page starts from when drilling into a folder.</summary>
+	public const double DrillInScale = 0.94;
+
+	/// <summary>Scale a page starts from when going up to a parent folder.</summary>
+	public const double DrillOutScale = 1.06;
 
 	/// <summary>False when the user turned animations off in Settings.</summary>
 	public static bool IsEnabled => SettingsService.Current.EnableAnimations;
@@ -49,6 +77,13 @@ public static class Motion
 	private static (AvaloniaProperty, object)[] Scale(double s) => [(ScaleTransform.ScaleXProperty, s), (ScaleTransform.ScaleYProperty, s)];
 
 	private static (AvaloniaProperty, object)[] With(double opacity, (AvaloniaProperty, object)[] transform) => [(Visual.OpacityProperty, opacity), .. transform];
+
+	private static Animation Build(TimeSpan duration, Easing easing, TimeSpan delay, FillMode fill, params (double Cue, (AvaloniaProperty Property, object Value)[] Setters)[] frames)
+	{
+		var animation = Build(duration, easing, delay, frames);
+		animation.FillMode = fill;
+		return animation;
+	}
 
 	private static Animation Build(TimeSpan duration, Easing easing, TimeSpan delay, params (double Cue, (AvaloniaProperty Property, object Value)[] Setters)[] frames)
 	{
@@ -94,19 +129,82 @@ public static class Motion
 		return RunAsync(target, animation);
 	}
 
-	/// <summary>Staggered entrance for a set of items (the first ones animate, later ones just appear).</summary>
-	public static void StaggeredEntrance(IEnumerable<Visual> items, int maxAnimated = 24)
+	/// <summary>
+	/// Animates a whole page when the location changes. Only the page moves, never the individual files,
+	/// so opening a folder doesn't make every icon pop in.
+	/// </summary>
+	public static Task PageTransitionAsync(Visual page, PageTransition kind)
+	{
+		if (!IsEnabled || kind == PageTransition.None)
+			return Task.CompletedTask;
+		var animation = kind switch
+		{
+			PageTransition.DrillIn => Build(Entrance, Decelerate, TimeSpan.Zero,
+				(0, With(0d, Scale(DrillInScale))),
+				(1, With(1d, Scale(1d)))),
+			PageTransition.DrillOut => Build(Entrance, Decelerate, TimeSpan.Zero,
+				(0, With(0d, Scale(DrillOutScale))),
+				(1, With(1d, Scale(1d)))),
+			PageTransition.SlideFromRight => Build(Entrance, Decelerate, TimeSpan.Zero,
+				(0, With(0d, Translate(PageSlideOffset, 0d))),
+				(1, With(1d, Translate(0d, 0d)))),
+			PageTransition.SlideFromLeft => Build(Entrance, Decelerate, TimeSpan.Zero,
+				(0, With(0d, Translate(-PageSlideOffset, 0d))),
+				(1, With(1d, Translate(0d, 0d)))),
+			_ => Build(Fast, FastOutSlowIn, TimeSpan.Zero,
+				(0, [(Visual.OpacityProperty, 0d)]),
+				(1, [(Visual.OpacityProperty, 1d)])),
+		};
+		return RunAsync(page, animation);
+	}
+
+	/// <summary>
+	/// Picks the transition for a move from <paramref name="from"/> to <paramref name="to"/> (null = Home, the root of everything).
+	/// </summary>
+	public static PageTransition TransitionFor(string? from, string? to, bool back)
+	{
+		if (from == to)
+			return PageTransition.None;
+		if (IsAncestor(from, to))
+			return PageTransition.DrillIn;
+		if (IsAncestor(to, from))
+			return PageTransition.DrillOut;
+		return back ? PageTransition.SlideFromLeft : PageTransition.SlideFromRight;
+	}
+
+	/// <summary>True when <paramref name="ancestor"/> contains <paramref name="path"/>. Home (null) contains every folder.</summary>
+	private static bool IsAncestor(string? ancestor, string? path)
+	{
+		if (path is null)
+			return false;
+		if (ancestor is null)
+			return true;
+		if (ancestor == "/")
+			return path != "/" && path.StartsWith('/');
+		return path.StartsWith(ancestor.TrimEnd('/') + "/", StringComparison.Ordinal);
+	}
+
+	/// <summary>A file that just appeared (pasted, moved or dropped here, or created): it grows in and fades up.</summary>
+	public static Task ItemArriveAsync(Visual item, TimeSpan? delay = null)
 	{
 		if (!IsEnabled)
-			return;
-		int i = 0;
-		foreach (var item in items)
-		{
-			if (i >= maxAnimated)
-				break;
-			_ = EntranceAsync(item, TimeSpan.FromTicks(StaggerStep.Ticks * i));
-			i++;
-		}
+			return Task.CompletedTask;
+		var animation = Build(Entrance, Decelerate, delay ?? TimeSpan.Zero, FillMode.Backward,
+			(0, With(0d, Scale(0.85))),
+			(1, With(1d, Scale(1d))));
+		return RunAsync(item, animation);
+	}
+
+	/// <summary>A file that is going away (moved, deleted): it shrinks and fades out before the list closes the gap.</summary>
+	public static Task ItemLeaveAsync(Visual item)
+	{
+		if (!IsEnabled)
+			return Task.CompletedTask;
+		// No fill: the list removes the row right after, in the same frame, so it never snaps back on screen.
+		var animation = Build(Fast, Accelerate, TimeSpan.Zero, FillMode.None,
+			(0, With(1d, Scale(1d))),
+			(1, With(0d, Scale(0.85))));
+		return RunAsync(item, animation);
 	}
 
 	/// <summary>Simple fade in (content swaps, thumbnails).</summary>

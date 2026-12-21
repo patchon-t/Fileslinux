@@ -214,6 +214,8 @@
 			x:Name="BodyGrid"
 			Grid.Row="1"
 			ColumnDefinitions="*,Auto,0">
+			<!--  Clips the page while it slides or scales during a navigation transition  -->
+			<Border ClipToBounds="True">
 			<Panel x:Name="LayoutHost" Background="Transparent">
 
 				<!--  Home  -->
@@ -562,6 +564,7 @@
 					</Border>
 				</Canvas>
 			</Panel>
+			</Border>
 
 			<GridSplitter
 				x:Name="InfoSplitter"

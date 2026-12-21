@@ -1035,6 +1035,13 @@ public partial class MainWindow : Window
 			case Key.Z when ctrl:
 				_vm.UndoCommand.Execute(null);
 				break;
+			case Key.D when ctrl && shift:
+				tab.DuplicateCommand.Execute(null);
+				break;
+			case Key.P when ctrl:
+				if (tab.SelectionCanPrint)
+					tab.PrintCommand.Execute(null);
+				break;
 			case Key.D when ctrl:
 				tab.DeleteCommand.Execute(null);
 				break;
@@ -1073,11 +1080,15 @@ public partial class MainWindow : Window
 		e.Handled = handled;
 	}
 
-	private void OpenNewWindow()
+	private void OpenNewWindow() => OpenWindowAt(Tab?.CurrentPath);
+
+	/// <summary>Opens a new Files window at <paramref name="path"/> (Home when null).</summary>
+	public static MainWindow OpenWindowAt(string? path)
 	{
 		var vm = new MainWindowViewModel();
 		var window = new MainWindow { DataContext = vm };
-		vm.Initialize(Tab?.CurrentPath is { } p ? [p] : []);
+		vm.Initialize(path is { } p ? [p] : []);
 		window.Show();
+		return window;
 	}
 }

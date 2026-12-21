@@ -30,9 +30,6 @@ public partial class HomeView : UserControl
 
 	private ShellTabViewModel? Tab => DataContext as ShellTabViewModel;
 
-	/// <summary>Widgets rise in one after another, like the Windows Home page.</summary>
-	public void PlayEntrance() => Motion.StaggeredEntrance(Sections.Children.OfType<Visual>(), maxAnimated: 6);
-
 	private void OnQuickAccessClick(object? sender, RoutedEventArgs e)
 	{
 		if (sender is Control { DataContext: QuickAccessCard card })

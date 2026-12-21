@@ -119,6 +119,8 @@ public partial class ShellView : UserControl
 			_tab.SelectionRequested -= OnSelectionRequested;
 			_tab.Navigated -= OnNavigated;
 			_tab.PropertyChanged -= OnTabPropertyChanged;
+			_tab.ItemsArrived -= OnItemsArrived;
+			_tab.AnimateItemsLeavingAsync = null;
 		}
 		_tab = DataContext as ShellTabViewModel;
 		if (_tab is not null)
@@ -126,6 +128,8 @@ public partial class ShellView : UserControl
 			_tab.SelectionRequested += OnSelectionRequested;
 			_tab.Navigated += OnNavigated;
 			_tab.PropertyChanged += OnTabPropertyChanged;
+			_tab.ItemsArrived += OnItemsArrived;
+			_tab.AnimateItemsLeavingAsync = AnimateItemsLeavingAsync;
 			_lastLocation = (_tab.CurrentPath ?? "home") + "|" + _tab.IsSearchResults;
 			if (_main != _tab.Main)
 			{
@@ -135,7 +139,8 @@ public partial class ShellView : UserControl
 				_main.PropertyChanged += OnMainPropertyChanged;
 			}
 			UpdateInfoPaneColumn();
-			Dispatcher.UIThread.Post(PlayEntranceAfterLayout, DispatcherPriority.Background);
+			// Switching tabs cross-fades the page.
+			Dispatcher.UIThread.Post(() => PlayPageTransitionAfterLayout(PageTransition.Fade), DispatcherPriority.Background);
 			DetailsColumns.SetShowLocation(_tab.ShowLocationColumn);
 			BuildHeader();
 			Dispatcher.UIThread.Post(() => ApplySelection(_tab.SelectedItems), DispatcherPriority.Background);
@@ -182,7 +187,7 @@ public partial class ShellView : UserControl
 			{
 				ApplySelection(selected);
 				FocusActiveList();
-				PlayEntranceAfterLayout();
+				PlayPageTransitionAfterLayout(PageTransition.Fade);
 			}, DispatcherPriority.Background);
 		}
 	}
@@ -192,7 +197,16 @@ public partial class ShellView : UserControl
 		// Refreshes (file watcher, F5) keep the same location and must not replay the entrance.
 		var location = (_tab?.CurrentPath ?? "home") + "|" + _tab?.IsSearchResults;
 		var isNewLocation = location != _lastLocation;
+		var wasSearch = _lastLocation?.EndsWith("|True", StringComparison.Ordinal) == true;
 		_lastLocation = location;
+		var transition = PageTransition.None;
+		if (isNewLocation && _tab is not null)
+		{
+			// Search results (and leaving them) slide like a section change; folders drill in and out.
+			transition = _tab.IsSearchResults || wasSearch
+				? PageTransition.SlideFromRight
+				: Motion.TransitionFor(_tab.PreviousPath, _tab.CurrentPath, _tab.LastNavigationWasBack);
+		}
 
 		Dispatcher.UIThread.Post(() =>
 		{
@@ -202,71 +216,120 @@ public partial class ShellView : UserControl
 			if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox)
 				FocusActiveList();
 			if (isNewLocation)
-				PlayEntranceAfterLayout();
+				PlayPageTransitionAfterLayout(transition);
 		}, DispatcherPriority.Background);
 	}
 
 	private string? _lastLocation;
-	private string? _lastEntranceKey;
-	private long _lastEntranceTime;
+	private string? _lastTransitionKey;
+	private long _lastTransitionTime;
 
-	/// <summary>Waits for the list to create rows for the new items, then plays the entrance on those rows.</summary>
-	private void PlayEntranceAfterLayout()
+	/// <summary>Waits for the new page to be laid out, then animates it as a whole (files never pop in one by one).</summary>
+	private void PlayPageTransitionAfterLayout(PageTransition kind)
 	{
-		if (_tab is null || !Motion.IsEnabled)
+		if (_tab is null || !Motion.IsEnabled || kind == PageTransition.None)
 			return;
-		if (_tab.IsHome)
+		void Play(object? sender, EventArgs e)
 		{
-			PlayEntrance();
-			return;
+			LayoutHost.LayoutUpdated -= Play;
+			PlayPageTransition(kind);
 		}
-		var list = ActiveList;
-		void OnLayoutUpdated(object? sender, EventArgs e)
-		{
-			list.LayoutUpdated -= OnLayoutUpdated;
-			PlayEntrance();
-		}
-		list.LayoutUpdated += OnLayoutUpdated;
-		list.InvalidateMeasure();
+		LayoutHost.LayoutUpdated += Play;
+		LayoutHost.InvalidateMeasure();
 	}
 
-	/// <summary>
-	/// Items fade and rise into place, staggered, like a WinUI ListView/GridView loading (EntranceThemeTransition).
-	/// The Home page plays the same entrance for its widgets.
-	/// </summary>
-	public void PlayEntrance()
+	/// <summary>Animates the page area (Home or the file list) with a WinUI-style navigation transition.</summary>
+	public void PlayPageTransition(PageTransition kind)
 	{
-		if (_tab is null || !Motion.IsEnabled)
+		if (_tab is null || !Motion.IsEnabled || kind == PageTransition.None)
 			return;
 
 		// Opening a tab can trigger this twice (tab switch + first load); play it once.
 		var key = (_tab.CurrentPath ?? "home") + "|" + _tab.IsSearchResults + "|" + _tab.Layout;
 		var now = Environment.TickCount64;
-		if (key == _lastEntranceKey && now - _lastEntranceTime < 150)
+		if (key == _lastTransitionKey && now - _lastTransitionTime < 150)
 			return;
-		_lastEntranceKey = key;
-		_lastEntranceTime = now;
-		if (_tab.IsHome)
+		_lastTransitionKey = key;
+		_lastTransitionTime = now;
+		LastPageTransition = kind;
+		var fadeHeader = !_tab.IsHome && ActiveList == DetailsList;
+
+		// The first frame of a new folder can be slow to draw (icons, thumbnails). Hide the page, let that
+		// frame render, and start the animation on the frame after it, so none of the motion is lost.
+		if (TopLevel.GetTopLevel(this) is not { } top)
 		{
-			HomeHost.PlayEntrance();
+			Start();
 			return;
 		}
-		var list = ActiveList;
-		var items = _tab.Items.ToHashSet();
-		var containers = list.GetRealizedContainers()
-			.Where(c => c.DataContext is FileItem item && items.Contains(item))
-			.OrderBy(list.IndexFromContainer)
-			.Cast<Visual>()
-			.ToList();
-		if (containers.Count == 0)
+		var version = ++_transitionVersion;
+		LayoutHost.Opacity = 0;
+		top.RequestAnimationFrame(_ => top.RequestAnimationFrame(_ => StartOnce()));
+		// Safety net: a window that isn't rendering (minimized) must never keep a hidden page.
+		DispatcherTimer.RunOnce(StartOnce, TimeSpan.FromMilliseconds(400));
+
+		void StartOnce()
 		{
-			_ = Motion.FadeInAsync(list);
-			return;
+			if (version != _transitionVersion)
+				return;
+			_transitionVersion++;
+			Start();
 		}
-		if (list == DetailsList)
-			_ = Motion.FadeInAsync(DetailsHeader);
-		Motion.StaggeredEntrance(containers);
+
+		void Start()
+		{
+			LayoutHost.ClearValue(OpacityProperty);
+			_ = Motion.PageTransitionAsync(LayoutHost, kind);
+			if (fadeHeader)
+				_ = Motion.FadeInAsync(DetailsHeader);
+		}
 	}
+
+	private int _transitionVersion;
+
+	/// <summary>The last page transition played (used by tests).</summary>
+	internal PageTransition LastPageTransition { get; private set; }
+
+	// ---------------- Files arriving and leaving ----------------
+
+	private IEnumerable<(FileItem Item, Control Container)> ContainersFor(IReadOnlyList<FileItem> items)
+	{
+		var list = ActiveList;
+		foreach (var item in items)
+		{
+			if (list.ContainerFromItem(item) is { } container)
+				yield return (item, container);
+		}
+	}
+
+	/// <summary>Files that are about to be removed shrink and fade out (move, delete, cut + paste elsewhere).</summary>
+	private Task AnimateItemsLeavingAsync(IReadOnlyList<FileItem> items)
+	{
+		if (!Motion.IsEnabled || _tab is null || _tab.IsHome)
+			return Task.CompletedTask;
+		var animations = ContainersFor(items).Select(c => Motion.ItemLeaveAsync(c.Container)).ToList();
+		return animations.Count == 0 ? Task.CompletedTask : Task.WhenAll(animations);
+	}
+
+	/// <summary>Files that just appeared (paste, drop, new, extract) grow in, a few milliseconds apart.</summary>
+	private void OnItemsArrived(object? sender, IReadOnlyList<FileItem> items)
+	{
+		if (!Motion.IsEnabled || _tab is null || _tab.IsHome)
+			return;
+		var list = ActiveList;
+		void Play(object? s, EventArgs e)
+		{
+			list.LayoutUpdated -= Play;
+			var i = 0;
+			foreach (var (_, container) in ContainersFor(items))
+				_ = Motion.ItemArriveAsync(container, TimeSpan.FromMilliseconds(Math.Min(i++, 8) * 30));
+			LastArrivedCount = i;
+		}
+		list.LayoutUpdated += Play;
+		list.InvalidateMeasure();
+	}
+
+	/// <summary>How many rows played the "arrive" animation last time (used by tests).</summary>
+	internal int LastArrivedCount { get; private set; }
 
 	public void FocusActiveList()
 	{
@@ -594,7 +657,19 @@ public partial class ShellView : UserControl
 		try
 		{
 			using var data = await DragDropHelper.CreateAsync(TopLevel.GetTopLevel(this), paths, ask: _dragWithRightButton);
-			await DragDrop.DoDragDropAsync(pressArgs, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
+			// The files being dragged fade back while they are "in the air", as in File Explorer.
+			var dragged = ContainersFor(_tab.SelectedItems.ToList()).Select(c => c.Container).ToList();
+			foreach (var c in dragged)
+				c.Opacity = Motion.IsEnabled ? 0.45 : 1;
+			try
+			{
+				await DragDrop.DoDragDropAsync(pressArgs, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
+			}
+			finally
+			{
+				foreach (var c in dragged)
+					c.Opacity = 1;
+			}
 		}
 		catch
 		{
@@ -894,7 +969,7 @@ public partial class ShellView : UserControl
 		menu.Open(list);
 	}
 
-	private void BuildBackgroundMenu(ItemCollection items)
+	internal void BuildBackgroundMenu(ItemCollection items)
 	{
 		var tab = _tab!;
 		if (tab.IsHome)
@@ -922,21 +997,54 @@ public partial class ShellView : UserControl
 		if (tab.CanCreateItems)
 		{
 			items.Add(Item(Loc.Get("Paste", "Paste"), Symbol.ClipboardPaste, tab.PasteCommand, gesture: "Ctrl+V"));
-			items.Add(Sub(Loc.Get("BaseLayoutContextFlyoutNew.Label", "New"), Symbol.Add,
-				Item(Loc.Get("Folder", "Folder"), Symbol.Folder, tab.NewFolderCommand, gesture: "Ctrl+Shift+N", iconBrush: new SolidColorBrush(Color.Parse("#FFC83D"))),
-				Item(Loc.Get("File", "File"), Symbol.DocumentAdd, tab.NewFileCommand)));
+			var newMenu = Sub(Loc.Get("BaseLayoutContextFlyoutNew.Label", "New"), Symbol.Add,
+				Item(Loc.Get("Folder", "Folder"), Symbol.Folder, tab.NewFolderCommand, gesture: "Ctrl+Shift+N", iconBrush: FolderIconBrush),
+				Item(Loc.Get("File", "File"), Symbol.DocumentAdd, tab.NewFileCommand));
+			// Files in ~/Templates, as in GNOME Files and Dolphin.
+			var templates = ShellTabViewModel.GetTemplates();
+			if (templates.Count > 0)
+				newMenu.Items.Add(Separator());
+			foreach (var template in templates)
+			{
+				var t = template;
+				newMenu.Items.Add(Action(System.IO.Path.GetFileNameWithoutExtension(t), Symbol.DocumentAdd, () => _ = tab.NewFromTemplateAsync(t)));
+			}
+			items.Add(newMenu);
+			items.Add(Action("Paste as link", Symbol.Link, async () =>
+			{
+				var (paths, _) = await ClipboardService.GetAsync();
+				foreach (var p in paths)
+					FileActionsService.CreateLink(p, tab.CurrentPath!);
+				tab.RefreshCommand.Execute(null);
+			}, isEnabled: ClipboardService.HasItems));
 			items.Add(Separator());
 		}
 		items.Add(Item(Loc.Get("OpenInTerminal", "Open in Terminal"), Symbol.WindowConsole, tab.OpenInTerminalCommand));
+		if (tab.IsFolder)
+			items.Add(Action(Loc.Get("OpenInNewWindow", "Open in new window"), Symbol.WindowNew, () => MainWindow.OpenWindowAt(tab.CurrentPath)));
 		items.Add(Item(Loc.Get("CopyPath", "Copy path"), Symbol.Copy, tab.CopyPathCommand, gesture: "Ctrl+Shift+C"));
 		if (tab.IsFolder && !tab.Main.Sidebar.IsPinned(tab.CurrentPath!))
 			items.Add(Action(Loc.Get("PinFolderToSidebar", "Pin to Sidebar"), Symbol.Pin, () => { tab.Main.Sidebar.Pin(tab.CurrentPath!); tab.Main.OnPinnedChanged(); }));
 		items.Add(Separator());
 		items.Add(Item(Loc.Get("SelectAll", "Select all"), Symbol.SelectAllOn, tab.SelectAllCommand, gesture: "Ctrl+A"));
+		items.Add(Item(Loc.Get("InvertSelection", "Invert selection"), Symbol.SelectAllOff, tab.InvertSelectionCommand));
 		items.Add(Item(Loc.Get("Properties", "Properties"), Symbol.Info, tab.ShowPropertiesCommand, gesture: "Alt+Enter"));
 	}
 
-	private void BuildItemMenu(ItemCollection items)
+	private static readonly IBrush FolderIconBrush = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#FFC83D"));
+
+	/// <summary>A menu item with an app's own icon (Open with).</summary>
+	private static MenuItem AppItem(DesktopApp app, string header, Action action)
+	{
+		var item = Action(header, null, action);
+		if (FileIconService.GetAppIcon(app, 32) is { } icon)
+			item.Icon = new Image { Source = icon, Width = 16, Height = 16 };
+		else
+			item.Icon = new SymbolIcon { Symbol = Symbol.AppGeneric, FontSize = 16 };
+		return item;
+	}
+
+	internal void BuildItemMenu(ItemCollection items)
 	{
 		var tab = _tab!;
 		var selection = tab.SelectedItems;
@@ -953,30 +1061,54 @@ public partial class ShellView : UserControl
 		}
 
 		var single = selection.Count == 1 ? selection[0] : null;
-		var open = Item(Loc.Get("Open", "Open"), Symbol.Open, tab.OpenSelectedCommand, gesture: "Enter");
-		open.FontWeight = FontWeight.SemiBold;
-		items.Add(open);
+		var allFolders = selection.All(i => i.IsDirectory);
+		var files = selection.Where(i => !i.IsDirectory).Select(i => i.FullPath).ToList();
 
-		if (single is { IsDirectory: false })
+		// ---- Open ----
+		var apps = files.Count == selection.Count ? FileActionsService.AppsForAll(files) : [];
+		var defaultApp = files.Count == selection.Count && FileIconService.GetMimeType(System.IO.Path.GetFileName(files[0])) is { } mime ? FileIconService.GetDefaultApp(mime) : null;
+		if (defaultApp is not null)
+		{
+			var open = AppItem(defaultApp, $"{Loc.Get("OpenWith", "Open with")} {defaultApp.Name}", () => tab.OpenSelectedCommand.Execute(null));
+			open.InputGesture = Gesture("Enter");
+			open.FontWeight = FontWeight.SemiBold;
+			items.Add(open);
+		}
+		else
+		{
+			var open = Item(Loc.Get("Open", "Open"), Symbol.Open, tab.OpenSelectedCommand, gesture: "Enter");
+			open.FontWeight = FontWeight.SemiBold;
+			items.Add(open);
+		}
+
+		if (files.Count == selection.Count)
 		{
 			var openWith = Sub(Loc.Get("OpenWith", "Open with"), Symbol.AppGeneric);
-			var apps = LauncherService.GetAppsFor(single.FullPath);
 			foreach (var app in apps.Take(15))
-				openWith.Items.Add(Action(app.Name, null, () => LauncherService.LaunchApp(app, [single.FullPath])));
-			if (apps.Count == 0)
-				openWith.Items.Add(new MenuItem { Header = "No applications found", IsEnabled = false });
+				openWith.Items.Add(AppItem(app, app.Id == defaultApp?.Id ? $"{app.Name} ({Loc.Get("Default", "default").ToLowerInvariant()})" : app.Name, () => tab.OpenWith(app)));
+			if (apps.Count > 0)
+				openWith.Items.Add(Separator());
+			openWith.Items.Add(Item("Choose another app…", Symbol.Apps, tab.ChooseAppCommand));
 			items.Add(openWith);
 		}
 
-		if (selection.All(i => i.IsDirectory))
+		if (allFolders)
 		{
-			items.Add(Item(Loc.Get("OpenInNewTab", "Open in new tab"), Symbol.TabAdd, tab.OpenInNewTabCommand));
+			items.Add(Item(Loc.Get("OpenInNewTab", "Open in new tab"), Symbol.TabAdd, tab.OpenInNewTabCommand, gesture: "Ctrl+Enter"));
+			items.Add(Action(Loc.Get("OpenInNewWindow", "Open in new window"), Symbol.WindowNew, () =>
+			{
+				foreach (var folder in selection.ToList())
+					MainWindow.OpenWindowAt(folder.FullPath);
+			}));
 			if (single is not null)
 				items.Add(Item(Loc.Get("OpenInTerminal", "Open in Terminal"), Symbol.WindowConsole, tab.OpenInTerminalCommand));
 		}
 		if (tab.IsSearchResults && single is not null)
 			items.Add(Item(Loc.Get("OpenFileLocation", "Open file location"), Symbol.FolderOpen, tab.OpenFileLocationCommand, single));
+		if (tab.SelectionCanPrint)
+			items.Add(Item(Loc.Get("Key.Print", "Print") + "…", Symbol.Print, tab.PrintCommand, gesture: "Ctrl+P"));
 
+		// ---- Clipboard and editing ----
 		items.Add(Separator());
 		items.Add(Item(Loc.Get("Cut", "Cut"), Symbol.Cut, tab.CutCommand, gesture: "Ctrl+X"));
 		items.Add(Item(Loc.Get("Copy", "Copy"), Symbol.Copy, tab.CopyCommand, gesture: "Ctrl+C"));
@@ -992,15 +1124,66 @@ public partial class ShellView : UserControl
 				}
 			}, isEnabled: ClipboardService.HasItems));
 		items.Add(Item(Loc.Get("CopyPath", "Copy path"), Symbol.DocumentCopy, tab.CopyPathCommand, gesture: "Ctrl+Shift+C"));
+		items.Add(Item("Copy name", Symbol.TextFont, tab.CopyNameCommand));
+		var canCreate = tab.IsFolder && !tab.IsSearchResults;
+		if (canCreate)
+		{
+			items.Add(Item("Duplicate", Symbol.DocumentCopy, tab.DuplicateCommand, gesture: "Ctrl+Shift+D"));
+			items.Add(Item(Loc.Get("CreateShortcut", "Create shortcut"), Symbol.Link, tab.CreateLinkCommand));
+		}
 		items.Add(Item(Loc.Get("Rename", "Rename"), Symbol.Rename, tab.RenameCommand, gesture: "F2", isEnabled: single is not null));
+		items.Add(Separator());
 		items.Add(Item(Loc.Get("Delete", "Delete"), Symbol.Delete, tab.DeleteCommand, gesture: "Delete"));
+		items.Add(Item(Loc.Get("DeletePermanently", "Delete permanently"), Symbol.DeleteDismiss, tab.DeletePermanentlyCommand, gesture: "Shift+Delete"));
 		items.Add(Separator());
 
-		items.Add(Item(Loc.Get("CompressIntoZip", "Compress to ZIP"), Symbol.FolderZip, tab.CompressCommand));
-		if (tab.SelectionIsArchive)
-			items.Add(Item(Loc.Get("ExtractHere", "Extract here"), Symbol.FolderArrowUp, tab.ExtractCommand));
+		// ---- Organize, share, archives, images ----
+		if (canCreate)
+			items.Add(Item("Move to new folder…", Symbol.FolderArrowRight, tab.MoveToNewFolderCommand));
 
-		if (selection.All(i => i.IsDirectory))
+		var sendTo = Sub(Loc.Get("SendTo", "Send to"), Symbol.Send);
+		sendTo.Items.Add(Item("Compressed (ZIP) folder", Symbol.FolderZip, tab.CompressAsCommand, ArchiveFormat.Zip));
+		sendTo.Items.Add(Separator());
+		foreach (var target in FileActionsService.GetSendTargets())
+		{
+			var icon = target.Kind switch
+			{
+				"desktop" => Symbol.Desktop,
+				"mail" => Symbol.Mail,
+				"bluetooth" => Symbol.Bluetooth,
+				"kdeconnect" => Symbol.Phone,
+				"drive" => Symbol.UsbStick,
+				_ => Symbol.Folder,
+			};
+			var t = target;
+			var needsFiles = t.Kind is "mail" or "bluetooth" or "kdeconnect";
+			sendTo.Items.Add(Action(t.Name, icon, () => _ = tab.SendToAsync(t), isEnabled: !needsFiles || files.Count > 0));
+		}
+		items.Add(sendTo);
+
+		var compress = Sub(Loc.Get("Compress", "Compress"), Symbol.FolderZip);
+		foreach (var format in Enum.GetValues<ArchiveFormat>().Where(FileActionsService.IsAvailable))
+			compress.Items.Add(Item(string.Format(Loc.Get("CompressTo", "Compress to {0}"), FileActionsService.Extension(format).TrimStart('.').ToUpperInvariant()), null, tab.CompressAsCommand, format));
+		if (canCreate)
+			items.Add(compress);
+		if (tab.SelectionIsArchive && single is not null)
+		{
+			var extract = Sub(Loc.Get("ExtractFiles", "Extract files"), Symbol.FolderArrowUp);
+			extract.Items.Add(Item(Loc.Get("ExtractHere", "Extract here"), null, tab.ExtractHereCommand));
+			var stem = FileTypes.ArchiveStem(single.Name);
+			extract.Items.Add(Item(string.Format(Loc.Get("ExtractToChildFolder", "Extract to {0}"), stem + "/"), null, tab.ExtractCommand));
+			items.Add(extract);
+		}
+
+		if (tab.SelectionCanRotate)
+		{
+			items.Add(Item(Loc.Get("RotateRight", "Rotate right"), Symbol.ArrowRotateClockwise, tab.RotateCommand, true));
+			items.Add(Item(Loc.Get("RotateLeft", "Rotate left"), Symbol.ArrowRotateCounterclockwise, tab.RotateCommand, false));
+		}
+		if (tab.SelectionIsImage)
+			items.Add(Item(Loc.Get("SetAsBackground", "Set as desktop background"), Symbol.Image, tab.SetAsWallpaperCommand));
+
+		if (allFolders)
 		{
 			items.Add(tab.IsSelectionPinned
 				? Item(Loc.Get("UnpinFolderFromSidebar", "Unpin from Sidebar"), Symbol.PinOff, tab.UnpinFromSidebarCommand)

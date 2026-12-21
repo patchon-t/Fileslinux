@@ -18,6 +18,12 @@ public interface IDialogService
 	void ShowProperties(IReadOnlyList<string> paths);
 
 	void ShowSettings();
+
+	/// <summary>Asks for printer, copies, pages, orientation, two-sided, color and paper. Null when cancelled.</summary>
+	Task<PrintOptions?> ShowPrintAsync(IReadOnlyList<string> files, IReadOnlyList<PrinterInfo> printers);
+
+	/// <summary>Lets the user pick an app to open files with, and whether to always use it. Null when cancelled.</summary>
+	Task<(DesktopApp App, bool Always)?> ChooseAppAsync(string fileDescription, IReadOnlyList<DesktopApp> apps);
 }
 
 /// <summary>No-op dialogs, used before the window is ready and in tests.</summary>
@@ -38,4 +44,8 @@ public sealed class NullDialogService : IDialogService
 	public void ShowSettings()
 	{
 	}
+
+	public Task<PrintOptions?> ShowPrintAsync(IReadOnlyList<string> files, IReadOnlyList<PrinterInfo> printers) => Task.FromResult<PrintOptions?>(null);
+
+	public Task<(DesktopApp App, bool Always)?> ChooseAppAsync(string fileDescription, IReadOnlyList<DesktopApp> apps) => Task.FromResult<(DesktopApp, bool)?>(null);
 }

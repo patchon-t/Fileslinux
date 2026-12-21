@@ -5,7 +5,9 @@
 # Renders the Linux app headlessly frame by frame, then builds GIFs with ImageMagick.
 #
 # Usage: docs/scripts/make-animation-gifs.sh
-# Needs: .NET 10 SDK, ImageMagick (convert). Creates a demo home folder at $FILES_DEMO_HOME (default: a temp dir).
+# Needs: .NET 10 SDK, ImageMagick (convert).
+# folder-open.gif, folder-back.gif and home.gif are not made here: they are screen recordings of the app
+# (Xvfb + ffmpeg x11grab at 60 fps), because the page transitions start before a headless frame is drawn. Creates a demo home folder at $FILES_DEMO_HOME (default: a temp dir).
 
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

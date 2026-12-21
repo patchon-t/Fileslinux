@@ -112,10 +112,28 @@ public static class FileTypes
 		};
 	}
 
+	/// <summary>The archive's name without its archive extension ("photos.tar.gz" → "photos").</summary>
+	public static string ArchiveStem(string name)
+	{
+		foreach (var ext in new[] { ".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst" })
+		{
+			if (name.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
+				return name[..^ext.Length];
+		}
+		return Path.GetFileNameWithoutExtension(name);
+	}
+
 	public static bool IsArchive(string path)
 	{
 		var name = path.ToLowerInvariant();
-		return name.EndsWith(".zip") || name.EndsWith(".tar") || name.EndsWith(".tar.gz") || name.EndsWith(".tgz");
+		if (name.EndsWith(".zip") || name.EndsWith(".tar") || name.EndsWith(".tar.gz") || name.EndsWith(".tgz"))
+			return true;
+		// These need the tar or 7z tools.
+		if (name.EndsWith(".tar.xz") || name.EndsWith(".txz") || name.EndsWith(".tar.bz2") || name.EndsWith(".tar.zst"))
+			return LauncherService.FindInPath("tar") is not null;
+		if (name.EndsWith(".7z") || name.EndsWith(".rar"))
+			return (LauncherService.FindInPath("7z") ?? LauncherService.FindInPath("7za") ?? LauncherService.FindInPath("7zz")) is not null;
+		return false;
 	}
 
 	public static bool IsTextPreviewable(string extension)

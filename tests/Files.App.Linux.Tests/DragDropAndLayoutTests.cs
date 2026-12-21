@@ -171,10 +171,17 @@ public sealed class DragDropAndLayoutUiTests
 	});
 
 	[TestMethod]
-	public Task Animations_OffByDefault() => RunAsync(async () =>
+	public Task Animations_OnByDefault() => RunAsync(async () =>
 	{
-		// Other tests turn animations on; the default for a new install is off.
-		Assert.IsFalse(new AppSettings().EnableAnimations);
+		// Animations are on by default, and settings saved by 1.1.7 (where they were off) get them back once.
+		Assert.IsTrue(new AppSettings().EnableAnimations);
+		var old = new AppSettings { EnableAnimations = false, SettingsVersion = 0 };
+		SettingsService.Migrate(old);
+		Assert.IsTrue(old.EnableAnimations);
+		Assert.AreEqual(SettingsService.CurrentVersion, old.SettingsVersion);
+		var current = new AppSettings { EnableAnimations = false, SettingsVersion = SettingsService.CurrentVersion };
+		SettingsService.Migrate(current);
+		Assert.IsFalse(current.EnableAnimations, "A choice made in this version is kept.");
 		await Task.CompletedTask;
 	});
 

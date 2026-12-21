@@ -47,6 +47,7 @@ public static class FileIconService
 		}
 		Cache.Clear();
 		DefaultAppCache.Clear();
+		AppIconCache.Clear();
 	}
 
 	/// <summary>Pixel size used for an icon drawn at <paramref name="logicalSize"/> (rendered at 2x for HiDPI screens).</summary>
@@ -321,6 +322,27 @@ public static class FileIconService
 				return f;
 		}
 		return null;
+	}
+
+	private static readonly ConcurrentDictionary<string, Bitmap?> AppIconCache = new();
+
+	/// <summary>The icon of an installed app (for "Open with" menus), or null when the theme has none.</summary>
+	public static Bitmap? GetAppIcon(DesktopApp app, int pixelSize)
+	{
+		if (string.IsNullOrEmpty(app.Icon))
+			return null;
+		return AppIconCache.GetOrAdd(app.Icon + "|" + pixelSize, _ =>
+		{
+			try
+			{
+				var file = Path.IsPathRooted(app.Icon) ? (File.Exists(app.Icon) ? app.Icon : null) : EnsureTheme().Find(app.Icon, pixelSize);
+				return file is null ? null : Render(file, pixelSize);
+			}
+			catch
+			{
+				return null;
+			}
+		});
 	}
 
 	private static string? ResolveDesktopFileIcon(string path, int size)

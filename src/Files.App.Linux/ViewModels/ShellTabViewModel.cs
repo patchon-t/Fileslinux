@@ -57,6 +57,26 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 	/// <summary>Raised after a navigation completes so the view can move focus and scroll to top.</summary>
 	public event EventHandler? Navigated;
 
+	/// <summary>Location shown before the last navigation (null = Home), for the page transition.</summary>
+	public string? PreviousPath { get; private set; }
+
+	/// <summary>True when the last navigation went back in history (the page slides in from the left).</summary>
+	public bool LastNavigationWasBack { get; private set; }
+
+	private bool _nextNavigationIsBack;
+
+	/// <summary>Files that appeared in the folder while it was open (paste, move, drop, new). Raised after the list updates.</summary>
+	public event EventHandler<IReadOnlyList<FileItem>>? ItemsArrived;
+
+	/// <summary>Set by the view: animates files that are about to leave the folder before the list removes them.</summary>
+	public Func<IReadOnlyList<FileItem>, Task>? AnimateItemsLeavingAsync { get; set; }
+
+	/// <summary>Location of the items currently in the list ("home", a path, or "search:…").</summary>
+	private string? _loadedLocation;
+
+	/// <summary>At most this many files animate in or out at once; bigger changes just appear.</summary>
+	private const int MaxAnimatedChanges = 40;
+
 	/// <summary>Null means Home; <see cref="TrashService.TrashUri"/> means the trash.</summary>
 	[ObservableProperty]
 	[NotifyPropertyChangedFor(nameof(IsHome), nameof(IsTrash), nameof(IsFolder), nameof(Title), nameof(TitleIcon), nameof(CanGoUp), nameof(CanCreateItems))]
@@ -185,6 +205,9 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 		IsSearchResults = false;
 		SearchQuery = string.Empty;
 		var previous = CurrentPath;
+		PreviousPath = previous;
+		LastNavigationWasBack = _nextNavigationIsBack;
+		_nextNavigationIsBack = false;
 		CurrentPath = path;
 		if (previous != path)
 		{
@@ -227,6 +250,7 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 		_forward.Push(CurrentPath);
 		var target = _back.Pop();
 		_pendingSelectPath = CurrentPath is { } c && c != TrashService.TrashUri ? c : null;
+		_nextNavigationIsBack = true;
 		NavigateTo(target, addToHistory: false);
 	}
 
@@ -339,6 +363,7 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 
 		if (IsHome)
 		{
+			_loadedLocation = "home";
 			Items.Clear();
 			DisplayItems.Clear();
 			_allItems = [];
@@ -376,8 +401,39 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 		if (ct.IsCancellationRequested)
 			return;
 
+		// A refresh of the same folder (file watcher, paste, move, delete): files that leave shrink away first,
+		// and files that arrive grow in afterwards. A new location never animates individual files.
+		var location = CurrentPath;
+		HashSet<string>? before = null;
+		if (_loadedLocation == location && Items.Count > 0)
+		{
+			before = Items.Select(i => i.FullPath).ToHashSet();
+			var after = items.Select(i => i.FullPath).ToHashSet();
+			var leaving = Items.Where(i => !after.Contains(i.FullPath)).ToList();
+			if (leaving.Count is > 0 and <= MaxAnimatedChanges && AnimateItemsLeavingAsync is { } animate)
+			{
+				try
+				{
+					await Task.WhenAny(animate(leaving), Task.Delay(400, CancellationToken.None));
+				}
+				catch
+				{
+					// Cosmetic only.
+				}
+				if (ct.IsCancellationRequested)
+					return;
+			}
+		}
+
 		ApplyItems(items, keepSelection ? selectedPaths : null);
+		_loadedLocation = location;
 		IsLoading = false;
+		if (before is not null)
+		{
+			var arrived = Items.Where(i => !before.Contains(i.FullPath)).ToList();
+			if (arrived.Count is > 0 and <= MaxAnimatedChanges)
+				ItemsArrived?.Invoke(this, arrived);
+		}
 		if (IsFolder)
 			StartWatching(CurrentPath!);
 		_main.OnTabNavigated(this);
@@ -501,6 +557,7 @@ public sealed partial class ShellTabViewModel : ObservableObject, IDisposable
 
 		SearchQuery = query;
 		IsSearchResults = true;
+		_loadedLocation = "search:" + query;
 		ErrorMessage = null;
 		Items.Clear();
 		DisplayItems.Clear();

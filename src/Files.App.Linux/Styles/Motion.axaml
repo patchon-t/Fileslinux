@@ -11,7 +11,8 @@
 <Styles
 	xmlns="https://github.com/avaloniaui"
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-	xmlns:ic="using:FluentIcons.Avalonia">
+	xmlns:ic="using:FluentIcons.Avalonia"
+	xmlns:c="using:Files.App.Linux.Controls">
 
 	<!--  Hover and press: background color fades in 83 ms, like every WinUI control  -->
 	<Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter, ToggleButton /template/ ContentPresenter#PART_ContentPresenter, DropDownButton /template/ ContentPresenter#PART_ContentPresenter, ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
@@ -168,5 +169,40 @@
 	</Style>
 	<Style Selector="DropDownButton:pressed /template/ PathIcon#DropDownGlyph">
 		<Setter Property="RenderTransform" Value="translate(0px, 3px)" />
+	</Style>
+	<!--  Files press in a little when clicked, so the list feels alive (pointer-down feedback, as in WinUI lists)  -->
+	<Style Selector="ListBox.files ListBoxItem /template/ ContentPresenter#PART_ContentPresenter, ListBox.grid ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+		<Setter Property="RenderTransform" Value="scale(1)" />
+		<Setter Property="Transitions">
+			<Transitions>
+				<BrushTransition Property="Background" Duration="0:0:0.083" />
+				<BrushTransition Property="BorderBrush" Duration="0:0:0.083" />
+				<TransformOperationsTransition Easing="0.1,0.9,0.2,1.0" Property="RenderTransform" Duration="0:0:0.167" />
+			</Transitions>
+		</Setter>
+	</Style>
+	<Style Selector="ListBox.files ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+		<Setter Property="RenderTransform" Value="scale(0.985)" />
+	</Style>
+	<Style Selector="ListBox.grid ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+		<Setter Property="RenderTransform" Value="scale(0.95)" />
+	</Style>
+
+	<!--  Grid icons lift slightly on hover  -->
+	<Style Selector="ListBox.grid ListBoxItem c|ItemIcon">
+		<Setter Property="RenderTransform" Value="translate(0px, 0px)" />
+		<Setter Property="Transitions">
+			<Transitions>
+				<TransformOperationsTransition Easing="0.1,0.9,0.2,1.0" Property="RenderTransform" Duration="0:0:0.167" />
+			</Transitions>
+		</Setter>
+	</Style>
+	<Style Selector="ListBox.grid ListBoxItem:pointerover c|ItemIcon">
+		<Setter Property="RenderTransform" Value="translate(0px, -2px)" />
+	</Style>
+
+	<!--  The folder under the pointer while dragging files grows slightly  -->
+	<Style Selector="ListBox.subtle ListBoxItem.droptarget /template/ ContentPresenter#PART_ContentPresenter">
+		<Setter Property="RenderTransform" Value="scale(1.02)" />
 	</Style>
 </Styles>

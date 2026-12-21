@@ -62,8 +62,11 @@ public sealed class AppSettings
 	public bool ShowThumbnails { get; set; } = true;
 	public bool ShowDeleteConfirmation { get; set; } = true;
 	public bool ShowInfoPane { get; set; }
-	/// <summary>Windows-style motion (entrance animations, transitions). Off by default.</summary>
-	public bool EnableAnimations { get; set; }
+	/// <summary>Windows-style motion (page transitions, files arriving and leaving, menus, dialogs). On by default.</summary>
+	public bool EnableAnimations { get; set; } = true;
+
+	/// <summary>Version of the settings file; used to update settings saved by older versions (see SettingsService.Migrate).</summary>
+	public int SettingsVersion { get; set; }
 	/// <summary>False (default): tabs sit in the title bar with our own caption buttons, like Windows. True: use the desktop's title bar.</summary>
 	public bool UseSystemTitleBar { get; set; }
 	/// <summary>Icon style: "builtin", "system", "theme:NAME" or "pack:ID" (see IconService).</summary>
@@ -115,6 +118,7 @@ public static class SettingsService
 			{
 				var json = File.ReadAllText(SettingsPath);
 				Current = JsonSerializer.Deserialize(json, SettingsJsonContext.Default.AppSettings) ?? new AppSettings();
+				Migrate(Current);
 				return;
 			}
 		}
@@ -122,7 +126,21 @@ public static class SettingsService
 		{
 			// Corrupt settings: start fresh.
 		}
-		Current = new AppSettings();
+		Current = new AppSettings { SettingsVersion = CurrentVersion };
+	}
+
+	/// <summary>Version written by this build.</summary>
+	public const int CurrentVersion = 2;
+
+	/// <summary>
+	/// Updates settings saved by an older version. Version 2: animations are on by default again (1.1.7 turned them
+	/// off because files popped in when a folder opened; that effect is gone), so older settings get them back.
+	/// </summary>
+	internal static void Migrate(AppSettings settings)
+	{
+		if (settings.SettingsVersion < 2)
+			settings.EnableAnimations = true;
+		settings.SettingsVersion = CurrentVersion;
 	}
 
 	public static void Save()

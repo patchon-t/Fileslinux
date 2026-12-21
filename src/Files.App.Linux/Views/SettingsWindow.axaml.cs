@@ -17,11 +17,15 @@ public partial class SettingsWindow : Window
 		var vm = new SettingsViewModel();
 		DataContext = vm;
 
-		// Each settings page rises in when selected, like the Windows Settings dialog.
+		// Each settings page slides in from the side it comes from (lower pages from below, higher ones from above).
+		var lastPage = vm.Page;
 		vm.PropertyChanged += (_, e) =>
 		{
-			if (e.PropertyName == nameof(SettingsViewModel.Page) && Pages.Children.FirstOrDefault(c => c.IsVisible) is { } page)
-				_ = Motion.EntranceAsync(page, offsetY: 16);
+			if (e.PropertyName != nameof(SettingsViewModel.Page) || Pages.Children.FirstOrDefault(c => c.IsVisible) is not { } page)
+				return;
+			var down = vm.Page > lastPage;
+			lastPage = vm.Page;
+			_ = Motion.EntranceAsync(page, offsetY: down ? 24 : -24);
 		};
 		ImportIconPackButton.Click += async (_, _) =>
 		{

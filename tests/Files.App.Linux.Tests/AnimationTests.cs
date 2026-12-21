@@ -124,9 +124,11 @@ public sealed class AnimationTests
 		await WaitUntil(() => !tab.IsLoading && tab.Items.Count > 0);
 		await Pump(100);
 
-		// Folder entrance: items start transparent and offset, then settle.
+		// Folder transitions: the page as a whole drills in and out; files never pop in one by one.
 		tab.NavigateTo(Path.Combine(root, "Sub"));
 		await WaitUntil(() => tab.CurrentPath!.EndsWith("Sub", StringComparison.Ordinal) && !tab.IsLoading);
+		Frame(2);
+		Assert.AreEqual(PageTransition.DrillIn, window.Shell.LastPageTransition);
 		await Pump(600);
 		tab.GoBackCommand.Execute(null);
 		await WaitFrozen(() => tab.CurrentPath == root && !tab.IsLoading);
@@ -134,9 +136,12 @@ public sealed class AnimationTests
 		var list = window.Shell.ActiveList;
 		var containers = list.GetRealizedContainers().ToList();
 		Assert.IsNotEmpty(containers);
-		Assert.IsTrue(containers.Any(c => c.Opacity < 0.999), "Items should be mid-entrance right after navigating.");
+		Assert.AreEqual(PageTransition.DrillOut, window.Shell.LastPageTransition);
+		Assert.IsLessThan(0.999, window.Shell.LayoutHost.Opacity, "The page should be mid-transition right after navigating.");
+		Assert.IsTrue(containers.All(c => c.Opacity > 0.999), "Files must not animate one by one when a folder opens.");
 		SaveFrame(window, "anim-entrance-mid");
 		await Pump(900);
+		Assert.IsTrue(IsAtRest(window.Shell.LayoutHost), "The page must end fully visible and in place.");
 		Assert.IsTrue(list.GetRealizedContainers().All(IsAtRest), "Every item must end fully visible and in place.");
 
 		// Dialog: scales/fades in, then out.
@@ -244,7 +249,11 @@ public sealed class AnimationTests
 				await Pump(500);
 			}
 
-			await Record("folder-entrance", 28, () => tab.NavigateTo(root));
+			// folder-open, folder-back and home are page transitions: the first headless render of a new folder is
+			// slow enough to hide them, so those GIFs are screen recordings of the app (see make-animation-gifs.sh).
+			tab.NavigateTo(root);
+			await WaitUntil(() => !tab.IsLoading);
+			await Pump(500);
 			await Record("details-pane", 22, () =>
 			{
 				tab.SetSelection([tab.Items.First(i => i.Name == "Meeting notes.md")]);
@@ -259,7 +268,6 @@ public sealed class AnimationTests
 			await dialog!;
 			await Record("sidebar", 28, () => vm.IsSidebarOpen = false);
 			await Record("sidebar-open", 28, () => vm.IsSidebarOpen = true);
-			await Record("home", 30, () => tab.NavigateTo(null));
 		}
 		finally
 		{

@@ -437,9 +437,23 @@ public static class FileOperationsService
 		var parent = Path.GetDirectoryName(archivePath) ?? "/";
 		var name = Path.GetFileName(archivePath);
 		var lower = name.ToLowerInvariant();
-		var stem = lower.EndsWith(".tar.gz") ? name[..^7] : Path.GetFileNameWithoutExtension(name);
+		var stem = FileTypes.ArchiveStem(name);
 		var dest = destinationFolder ?? GetUniqueName(Path.Combine(parent, stem));
 		Directory.CreateDirectory(dest);
+
+		// Formats .NET can't read are extracted with tar or 7z.
+		var external = lower.EndsWith(".tar.xz") || lower.EndsWith(".txz") || lower.EndsWith(".tar.bz2") || lower.EndsWith(".tar.zst")
+			? ("tar", new List<string> { "-xf", archivePath, "-C", dest })
+			: lower.EndsWith(".7z") || lower.EndsWith(".rar")
+				? (LauncherService.FindInPath("7z") ?? LauncherService.FindInPath("7za") ?? LauncherService.FindInPath("7zz") ?? "7z", new List<string> { "x", "-y", "-o" + dest, archivePath })
+				: default;
+		if (external.Item1 is not null)
+		{
+			var (code, _, error) = await PrintService.RunAsync(external.Item1, external.Item2, ct);
+			if (code != 0)
+				throw new IOException(string.IsNullOrWhiteSpace(error) ? $"Couldn't extract \"{name}\"." : error.Trim());
+			return dest;
+		}
 
 		await Task.Run(() =>
 		{

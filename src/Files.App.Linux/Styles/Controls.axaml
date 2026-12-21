@@ -8,6 +8,33 @@
 		<Setter Property="FontSize" Value="14" />
 	</Style>
 
+	<!--
+		Icons: outline by default (like Windows 11), filled where something is on, selected or important:
+		pressed toggles, the selected settings page, the tab and address bar location icon, and accent icons.
+	-->
+	<Style Selector="ToggleButton:checked ic|SymbolIcon">
+		<Setter Property="IconVariant" Value="Filled" />
+		<Setter Property="Foreground" Value="{DynamicResource App.Theme.AccentBrush}" />
+	</Style>
+	<Style Selector="ListBox.nav ListBoxItem:selected ic|SymbolIcon">
+		<Setter Property="IconVariant" Value="Filled" />
+		<Setter Property="Foreground" Value="{DynamicResource App.Theme.AccentBrush}" />
+	</Style>
+	<Style Selector="ic|SymbolIcon.accent">
+		<Setter Property="IconVariant" Value="Filled" />
+		<Setter Property="Foreground" Value="{DynamicResource App.Theme.AccentBrush}" />
+	</Style>
+
+	<!--  Pill-shaped search box (widens while you type, see Motion.axaml)  -->
+	<Style Selector="TextBox.pill">
+		<Setter Property="CornerRadius" Value="17" />
+		<Setter Property="Background" Value="{DynamicResource App.Theme.OmnibarBrush}" />
+		<Setter Property="BorderBrush" Value="{DynamicResource App.Theme.OmnibarBorderBrush}" />
+	</Style>
+	<Style Selector="TextBox.pill:focus-within ic|SymbolIcon">
+		<Setter Property="Foreground" Value="{DynamicResource App.Theme.AccentBrush}" />
+	</Style>
+
 	<!--  Subtle (transparent) buttons, like AddressToolbarButtonStyle on Windows  -->
 	<Style Selector="Button.subtle, ToggleButton.subtle, SplitButton.subtle /template/ Button, DropDownButton.subtle">
 		<Setter Property="Background" Value="Transparent" />

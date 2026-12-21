@@ -24,6 +24,9 @@ public sealed partial class SidebarViewModel : ObservableObject
 	private static readonly IBrush DriveBrush = new ImmutableSolidColorBrush(Color.Parse("#7A7A7A"));
 	private static readonly IBrush HomeBrush = new ImmutableSolidColorBrush(Color.Parse("#E8A33D"));
 
+	/// <summary>The color of the Home icon.</summary>
+	public static IBrush HomeIconBrush => HomeBrush;
+
 	/// <summary>How often free space on the drives is refreshed.</summary>
 	public static readonly TimeSpan SpaceRefreshInterval = TimeSpan.FromMinutes(1);
 

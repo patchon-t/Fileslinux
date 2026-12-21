@@ -13,6 +13,19 @@ public enum AppTheme
 	Dark,
 }
 
+/// <summary>What shows behind the window chrome (tabs, address bar, sidebar).</summary>
+public enum BackdropKind
+{
+	/// <summary>A plain color.</summary>
+	Solid,
+
+	/// <summary>Windows 11 Mica: a heavily blurred, tinted copy of the desktop wallpaper.</summary>
+	Mica,
+
+	/// <summary>Windows 11 Acrylic: the compositor blurs whatever is behind the window (KDE Plasma). Falls back to Mica.</summary>
+	Acrylic,
+}
+
 public enum LayoutMode
 {
 	Details,
@@ -69,6 +82,11 @@ public sealed class AppSettings
 	public int SettingsVersion { get; set; }
 	/// <summary>False (default): tabs sit in the title bar with our own caption buttons, like Windows. True: use the desktop's title bar.</summary>
 	public bool UseSystemTitleBar { get; set; }
+
+	public BackdropKind Backdrop { get; set; } = BackdropKind.Mica;
+
+	/// <summary>Accent color as #RRGGBB, or null to follow the desktop (KDE/GNOME) accent.</summary>
+	public string? AccentColor { get; set; }
 	/// <summary>Icon style: "builtin", "system", "theme:NAME" or "pack:ID" (see IconService).</summary>
 	public string IconStyle { get; set; } = "builtin";
 	public bool IsSidebarOpen { get; set; } = true;

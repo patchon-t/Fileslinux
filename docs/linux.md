@@ -39,6 +39,15 @@ packaging/linux/build-deb.sh amd64 1.0.0
 
 Set `FILES_SCREENSHOT_DIR=/some/folder` when running the tests to save screenshots of the main screens.
 
+## Publish a release
+
+The **Files Linux Release** workflow (`.github/workflows/cd-linux-release.yml`) tests the app, builds the amd64 and arm64 `.deb` packages and publishes them, with a `SHA256SUMS` file, as a GitHub release.
+
+- **From a tag:** push a tag named `linux-v<version>`, for example `git tag linux-v1.0.1 && git push origin linux-v1.0.1`. The packages get the same version.
+- **From the Actions tab:** run *Files Linux Release* with a tag (created if missing) and, optionally, a different version for the packages. For example, tag `linux-v1.0.0` with package version `1.1.8`.
+
+Release notes come from `packaging/linux/release-notes/<tag>.md` when that file exists. Otherwise GitHub writes them from the merged pull requests. Running the workflow again for an existing release replaces its packages.
+
 ## Features
 
 | Area | What works |

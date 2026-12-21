@@ -1,0 +1,134 @@
+# Copyright (c) Files Community
+# Licensed under the MIT License.
+
+# Abstract:
+#   Publishes a GitHub release of the Linux port with .deb packages for amd64 and arm64.
+#
+#   Push a tag named linux-v<version> (for example linux-v1.0.0) to release that version.
+#   Or run it from the Actions tab: give the release tag and, if the .deb should carry a
+#   different version than the tag, a package version.
+#
+#   Release notes come from packaging/linux/release-notes/<tag>.md when that file exists;
+#   otherwise GitHub generates them from the merged pull requests.
+
+name: Files Linux Release
+
+on:
+  push:
+    tags:
+      - 'linux-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, e.g. linux-v1.0.0 (created on the selected branch if it does not exist)'
+        required: true
+      package_version:
+        description: 'Version inside the .deb files (default: the version in the tag)'
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: linux-release-${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      package_version: ${{ steps.v.outputs.package_version }}
+    steps:
+    - name: Work out the versions
+      id: v
+      env:
+        TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        PACKAGE_VERSION: ${{ github.event.inputs.package_version }}
+      run: |
+        if [[ ! "$TAG" =~ ^linux-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::The tag must look like linux-v1.2.3 (got '$TAG')."
+          exit 1
+        fi
+        VERSION="${PACKAGE_VERSION:-${TAG#linux-v}}"
+        if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::The package version must look like 1.2.3 (got '$VERSION')."
+          exit 1
+        fi
+        echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+        echo "package_version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout the repository
+      uses: actions/checkout@v6
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        global-json-file: global.json
+    - name: Build
+      run: dotnet build Files.Linux.slnx -c Release
+    - name: Test
+      run: dotnet run --project tests/Files.App.Linux.Tests -c Release --no-build
+
+  package:
+    needs: [version, test]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+    - name: Checkout the repository
+      uses: actions/checkout@v6
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        global-json-file: global.json
+    - name: Build the .deb
+      run: packaging/linux/build-deb.sh ${{ matrix.arch }} ${{ needs.version.outputs.package_version }}
+    - name: Upload the .deb
+      uses: actions/upload-artifact@v4
+      with:
+        name: files-app-${{ matrix.arch }}
+        path: artifacts/linux/*.deb
+        if-no-files-found: error
+
+  release:
+    needs: [version, package]
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout the repository
+      uses: actions/checkout@v6
+    - name: Download the packages
+      uses: actions/download-artifact@v4
+      with:
+        path: dist
+        merge-multiple: true
+    - name: Write checksums
+      working-directory: dist
+      run: sha256sum *.deb > SHA256SUMS
+    - name: Publish the release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ needs.version.outputs.tag }}
+        VERSION: ${{ needs.version.outputs.package_version }}
+      run: |
+        NOTES="packaging/linux/release-notes/$TAG.md"
+        if [ -f "$NOTES" ]; then
+          NOTES_ARGS=(--notes-file "$NOTES")
+        else
+          NOTES_ARGS=(--generate-notes)
+        fi
+        TITLE="Files for Linux ${TAG#linux-v}"
+        if gh release view "$TAG" > /dev/null 2>&1; then
+          # Re-running the workflow replaces the packages of an existing release.
+          gh release upload "$TAG" dist/*.deb dist/SHA256SUMS --clobber
+        else
+          gh release create "$TAG" dist/*.deb dist/SHA256SUMS \
+            --title "$TITLE" \
+            --target "$GITHUB_SHA" \
+            "${NOTES_ARGS[@]}"
+        fi
+        echo "Released $TITLE (package version $VERSION)." >> "$GITHUB_STEP_SUMMARY"

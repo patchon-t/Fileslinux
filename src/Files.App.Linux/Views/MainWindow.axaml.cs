@@ -1232,6 +1232,7 @@ public partial class MainWindow : Window
 		window.Closing += (_, _) => picker.Cancel();
 		window.Opened += (_, _) =>
 		{
+			window.KeepAbove(request.ParentWindow);
 			window.Activate();
 			if (picker.ShowsFileName)
 			{
@@ -1254,6 +1255,43 @@ public partial class MainWindow : Window
 		window.Show();
 		return picker.Completion;
 	}
+
+	/// <summary>
+	/// Keeps a file dialog above the app that asked for it: as its child window on X11; elsewhere (a Wayland parent
+	/// can't be used from an X11 window) by raising it once, as desktops may open windows of background apps behind.
+	/// </summary>
+	private void KeepAbove(string? parent)
+	{
+		if (parent?.StartsWith("x11:", StringComparison.Ordinal) == true
+			&& nint.TryParse(parent.AsSpan(4), System.Globalization.NumberStyles.HexNumber, null, out var parentId) && parentId != 0
+			&& TryGetPlatformHandle() is { HandleDescriptor: "XID" } handle)
+		{
+			try
+			{
+				var display = XOpenDisplay(0);
+				if (display != 0)
+				{
+					XSetTransientForHint(display, handle.Handle, parentId);
+					XCloseDisplay(display);
+					return;
+				}
+			}
+			catch (DllNotFoundException)
+			{
+			}
+		}
+		Topmost = true;
+		DispatcherTimer.RunOnce(() => Topmost = false, TimeSpan.FromSeconds(1));
+	}
+
+	[System.Runtime.InteropServices.DllImport("libX11.so.6")]
+	private static extern nint XOpenDisplay(nint name);
+
+	[System.Runtime.InteropServices.DllImport("libX11.so.6")]
+	private static extern int XSetTransientForHint(nint display, nint window, nint parent);
+
+	[System.Runtime.InteropServices.DllImport("libX11.so.6")]
+	private static extern int XCloseDisplay(nint display);
 
 	/// <summary>Opens a new Files window at <paramref name="path"/> (Home when null).</summary>
 	public static MainWindow OpenWindowAt(string? path)

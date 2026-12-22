@@ -103,6 +103,12 @@ public sealed class AppSettings
 	/// <summary>Per-folder layout and sort (see FolderViewService).</summary>
 	public Dictionary<string, FolderViewSettings> FolderViews { get; set; } = new(StringComparer.Ordinal);
 	public string? TerminalCommand { get; set; }
+
+	/// <summary>Whether Files already offered to be the web browser's file dialog (asked once).</summary>
+	public bool AskedBrowserIntegration { get; set; }
+
+	/// <summary>The default file manager before Files took over, put back when the switch is turned off.</summary>
+	public string? PreviousFileManager { get; set; }
 	public double WindowWidth { get; set; } = 1200;
 	public double WindowHeight { get; set; } = 760;
 	public bool WindowMaximized { get; set; }

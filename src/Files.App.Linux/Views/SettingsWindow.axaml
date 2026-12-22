@@ -446,7 +446,7 @@
 								<ic:SymbolIcon Symbol="ArrowDownload" />
 								<StackPanel Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center" Spacing="2">
 									<TextBlock Text="Use Files for Save and Open dialogs" />
-									<TextBlock Classes="secondary" FontSize="12" Text="When you download a file, Files asks where to save it. Works with apps that use the desktop's file dialogs (xdg-desktop-portal): Firefox is set up for you; in Chrome, turn on 'Ask where to save each file before downloading'." TextWrapping="Wrap" />
+									<TextBlock Classes="secondary" FontSize="12" Text="Files asks where to save downloads and lets you choose files to upload. Works with apps that use the desktop's file dialogs (xdg-desktop-portal): Firefox is set up for you; in Chrome, turn on 'Ask where to save each file before downloading'." TextWrapping="Wrap" />
 								</StackPanel>
 								<ToggleSwitch
 									Grid.Column="2"
@@ -460,7 +460,7 @@
 								<ic:SymbolIcon Symbol="FolderOpen" />
 								<StackPanel Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center" Spacing="2">
 									<TextBlock Text="Use Files for 'Show in folder'" />
-									<TextBlock Classes="secondary" FontSize="12" Text="Show in folder in your browser's downloads opens Files with the file selected." TextWrapping="Wrap" />
+									<TextBlock Classes="secondary" FontSize="12" Text="Show in folder in your browser's downloads opens Files with the file selected. Also makes Files the default app for folders." TextWrapping="Wrap" />
 								</StackPanel>
 								<ToggleSwitch
 									Grid.Column="2"
@@ -469,6 +469,13 @@
 									OnContent="" />
 							</Grid>
 						</Border>
+						<TextBlock
+							Margin="4,0,0,0"
+							Classes="secondary"
+							FontSize="12"
+							IsVisible="{Binding IntegrationNote, Converter={x:Static ObjectConverters.IsNotNull}}"
+							Text="{Binding IntegrationNote}"
+							TextWrapping="Wrap" />
 						<TextBlock
 							Margin="4,0,0,0"
 							Classes="secondary"

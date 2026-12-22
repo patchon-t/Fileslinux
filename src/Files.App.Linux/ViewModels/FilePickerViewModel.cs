@@ -56,6 +56,9 @@ public sealed record FilePickerRequest(FilePickerMode Mode)
 	/// <summary>Saving several files (SaveFiles): their names; the user picks the folder.</summary>
 	public IReadOnlyList<string> SaveFileNames { get; init; } = [];
 
+	/// <summary>The asking app's window ("x11:&lt;hex id&gt;" or "wayland:&lt;handle&gt;"), to stay above it.</summary>
+	public string? ParentWindow { get; init; }
+
 	/// <summary>The portal's request object path, so the portal can close this dialog.</summary>
 	public string? Handle { get; init; }
 }

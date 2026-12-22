@@ -28,6 +28,7 @@ public static class TestEnvironment
 		foreach (var d in new[] { "Desktop", "Downloads", "Documents", "Pictures", "Music", "Videos" })
 			Directory.CreateDirectory(Path.Combine(home, d));
 		Environment.SetEnvironmentVariable("HOME", home);
+		Files.App.Linux.Services.DesktopIntegration.TouchSession = false;
 		Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", Path.Combine(home, ".config"));
 		Environment.SetEnvironmentVariable("XDG_DATA_HOME", Path.Combine(home, ".local", "share"));
 		SettingsService.ConfigDirectoryOverride = Path.Combine(home, ".config", "files");

@@ -40,6 +40,31 @@ public static class DBusIntegration
 	public static int PendingCount => Pending.Count;
 
 	private static DBusConnection? _connection;
+	private static bool _wantsFileManager;
+
+	/// <summary>Whether Files answers "Show in folder" right now (it may still wait for another file manager to quit).</summary>
+	public static bool OwnsFileManager { get; private set; }
+
+	/// <summary>
+	/// Waits in line for the FileManager1 name when another file manager (Dolphin keeps running in the background)
+	/// has it, so Files takes over as soon as that one quits.
+	/// </summary>
+	public static async Task QueueFileManagerAsync()
+	{
+		if (_wantsFileManager || _connection is not { } connection)
+			return;
+		_wantsFileManager = true;
+		var acquired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		await connection.QueueNameRequestAsync(FileManagerName, RequestNameOptions.None,
+			(_, _) =>
+			{
+				OwnsFileManager = true;
+				acquired.TrySetResult();
+			},
+			null, null, emitOnCapturedContext: false);
+		// The bus says at once when the name was free; otherwise another file manager has it and we are in line.
+		await Task.WhenAny(acquired.Task, Task.Delay(500));
+	}
 
 	/// <summary>Connects to the session bus (or <paramref name="address"/>) and takes the bus names. Returns what it got.</summary>
 	public static async Task<(bool FileManager, bool Portal)> StartAsync(string? address = null, bool replace = false, bool fileManager = true)
@@ -50,16 +75,19 @@ public static class DBusIntegration
 		connection.AddMethodHandler(new FileChooserHandler());
 		connection.AddMethodHandler(new RequestHandler());
 		var options = replace ? RequestNameOptions.ReplaceExisting : RequestNameOptions.None;
-		var fileManagerOwned = fileManager && await connection.TryRequestNameAsync(FileManagerName, options);
 		var portal = await connection.TryRequestNameAsync(PortalName, options);
 		_connection = connection;
-		return (fileManagerOwned, portal);
+		if (fileManager)
+			await QueueFileManagerAsync();
+		return (OwnsFileManager, portal);
 	}
 
 	public static void Stop()
 	{
 		_connection?.Dispose();
 		_connection = null;
+		_wantsFileManager = false;
+		OwnsFileManager = false;
 	}
 
 	// ---------------- org.freedesktop.FileManager1 ----------------
@@ -132,6 +160,13 @@ public static class DBusIntegration
 				return ValueTask.CompletedTask;
 			}
 			var request = context.Request;
+			if (request.InterfaceAsString == "org.freedesktop.DBus.Properties" && request.MemberAsString == "GetAll")
+			{
+				using var all = context.CreateReplyWriter("a{sv}");
+				all.WriteDictionary(new Dictionary<string, VariantValue> { ["version"] = VariantValue.UInt32(4) });
+				context.Reply(all.CreateMessage());
+				return ValueTask.CompletedTask;
+			}
 			if (request.InterfaceAsString == "org.freedesktop.DBus.Properties" && request.MemberAsString == "Get")
 			{
 				// The portal asks for the backend's interface version.
@@ -149,14 +184,14 @@ public static class DBusIntegration
 			var reader = request.GetBodyReader();
 			var handle = reader.ReadObjectPathAsString();
 			_ = reader.ReadString(); // app id
-			_ = reader.ReadString(); // parent window
+			var parent = reader.ReadString();
 			var title = reader.ReadString();
 			var options = reader.ReadDictionaryOfStringToVariantValue();
 
 			FilePickerRequest pickerRequest;
 			try
 			{
-				pickerRequest = ParseRequest(request.MemberAsString ?? string.Empty, title, options) with { Handle = handle };
+				pickerRequest = ParseRequest(request.MemberAsString ?? string.Empty, title, options) with { Handle = handle, ParentWindow = parent };
 			}
 			catch (Exception ex)
 			{

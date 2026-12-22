@@ -52,6 +52,17 @@ public static class DesktopIntegration
 
 	public static bool IsShowInFolderEnabled => File.Exists(FileManagerServicePath) && File.ReadAllText(FileManagerServicePath).Contains("--service", StringComparison.Ordinal);
 
+	/// <summary>Starts files --service at login, so Files answers "Show in folder" before another file manager does.</summary>
+	internal static string AutostartPath => Path.Combine(ConfigHome, "autostart", "files-app-service.desktop");
+
+	/// <summary>Off in tests: don't talk to the real session (D-Bus, systemd, xdg-mime) or start processes.</summary>
+	internal static bool TouchSession { get; set; } = true;
+
+	private const string DesktopFile = "files-app.desktop";
+
+	/// <summary>Whether to offer the switches on this launch: once, when installed and not already on.</summary>
+	public static bool ShouldOffer => TouchSession && !SettingsService.Current.AskedBrowserIntegration && IsPortalInstalled && !(IsFileDialogEnabled && IsShowInFolderEnabled);
+
 	/// <summary>The command that starts Files (the installed launcher, or this build).</summary>
 	internal static string FilesCommand()
 	{
@@ -69,6 +80,8 @@ public static class DesktopIntegration
 
 	public static void SetFileDialog(bool enabled)
 	{
+		if (enabled && TouchSession && !IsPortalInstalled)
+			throw new InvalidOperationException("Install Files from its .deb package first: the desktop only finds file dialogs that are installed for the whole system.");
 		WriteService(PortalServicePath, DBusIntegration.PortalName, enabled);
 		if (enabled)
 		{
@@ -82,6 +95,7 @@ public static class DesktopIntegration
 		File.WriteAllText(PortalsConfPath, updated);
 
 		SetFirefox(enabled);
+		ReloadBus();
 		RestartPortal();
 	}
 
@@ -192,6 +206,8 @@ public static class DesktopIntegration
 
 	private static void RestartPortal()
 	{
+		if (!TouchSession)
+			return;
 		try
 		{
 			Process.Start(new ProcessStartInfo("systemctl", "--user try-restart xdg-desktop-portal.service") { UseShellExecute = false })?.Dispose();
@@ -250,7 +266,87 @@ public static class DesktopIntegration
 
 	// ---------------- Show in folder ----------------
 
-	public static void SetShowInFolder(bool enabled) => WriteService(FileManagerServicePath, DBusIntegration.FileManagerName, enabled);
+	public static void SetShowInFolder(bool enabled)
+	{
+		WriteService(FileManagerServicePath, DBusIntegration.FileManagerName, enabled);
+		if (enabled)
+		{
+			Directory.CreateDirectory(Path.GetDirectoryName(AutostartPath)!);
+			File.WriteAllText(AutostartPath, $"[Desktop Entry]\nType=Application\nName=Files (Show in folder)\nExec={FilesCommand()} --service --stay\nIcon=files-app\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n");
+		}
+		else
+		{
+			if (File.Exists(AutostartPath))
+				File.Delete(AutostartPath);
+		}
+		if (!TouchSession)
+			return;
+
+		SetDefaultFileManager(enabled);
+		ReloadBus();
+		if (enabled)
+			StartService();
+	}
+
+	/// <summary>Browsers fall back to (and the portal's OpenDirectory uses) the default app for folders.</summary>
+	private static void SetDefaultFileManager(bool enabled)
+	{
+		var settings = SettingsService.Current;
+		var current = LauncherService.RunAndRead("xdg-mime", "query", "default", "inode/directory");
+		if (enabled && current != DesktopFile)
+		{
+			settings.PreviousFileManager = string.IsNullOrEmpty(current) ? null : current;
+			LauncherService.RunAndRead("xdg-mime", "default", DesktopFile, "inode/directory");
+		}
+		else if (!enabled && current == DesktopFile && settings.PreviousFileManager is { } previous)
+		{
+			LauncherService.RunAndRead("xdg-mime", "default", previous, "inode/directory");
+			settings.PreviousFileManager = null;
+		}
+		SettingsService.Save();
+	}
+
+	/// <summary>The bus only watches service folders that existed when it started; make it look again.</summary>
+	private static void ReloadBus()
+	{
+		if (TouchSession)
+			LauncherService.RunAndRead("dbus-send", "--session", "--print-reply", "--dest=org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.ReloadConfig");
+	}
+
+	private static void StartService()
+	{
+		try
+		{
+			// Through the shell so the service outlives this window and doesn't share its terminal.
+			var info = new ProcessStartInfo("/bin/sh") { UseShellExecute = false };
+			info.ArgumentList.Add("-c");
+			info.ArgumentList.Add($"setsid {FilesCommand()} --service --stay >/dev/null 2>&1 </dev/null &");
+			Process.Start(info)?.Dispose();
+		}
+		catch
+		{
+			// D-Bus starts it when it's needed.
+		}
+	}
+
+	/// <summary>The other program that answers "Show in folder" right now (for example "dolphin"), if any.</summary>
+	public static string? OtherFileManager()
+	{
+		if (!TouchSession)
+			return null;
+		var reply = LauncherService.RunAndRead("dbus-send", "--session", "--print-reply=literal", "--dest=org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.GetConnectionUnixProcessID", "string:" + DBusIntegration.FileManagerName);
+		if (reply?.Split(' ', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() is not { } pid || !int.TryParse(pid, out _))
+			return null;
+		try
+		{
+			var args = File.ReadAllText($"/proc/{pid}/cmdline").Split('\0', StringSplitOptions.RemoveEmptyEntries);
+			return args.Contains("--service") ? null : Path.GetFileName(args.FirstOrDefault());
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+		{
+			return null;
+		}
+	}
 
 	private static void WriteService(string path, string name, bool enabled)
 	{

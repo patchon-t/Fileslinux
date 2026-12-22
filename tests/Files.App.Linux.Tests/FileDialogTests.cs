@@ -135,6 +135,7 @@ public sealed class FileDialogTests
 			Assert.IsTrue(DesktopIntegration.IsShowInFolderEnabled);
 			StringAssert.Contains(File.ReadAllText(DesktopIntegration.FileManagerServicePath), "Name=org.freedesktop.FileManager1");
 			StringAssert.Contains(File.ReadAllText(DesktopIntegration.FileManagerServicePath), "--service");
+			StringAssert.Contains(File.ReadAllText(DesktopIntegration.AutostartPath), "--service --stay", "Starts at login, before another file manager answers.");
 		}
 		finally
 		{
@@ -142,6 +143,7 @@ public sealed class FileDialogTests
 		}
 		Assert.IsFalse(DesktopIntegration.IsShowInFolderEnabled);
 		Assert.IsFalse(File.Exists(DesktopIntegration.FileManagerServicePath));
+		Assert.IsFalse(File.Exists(DesktopIntegration.AutostartPath));
 	}
 
 	[TestMethod]
@@ -259,6 +261,36 @@ public sealed class FileDialogTests
 			Assert.AreEqual(0, saveCode, saveOutput);
 			StringAssert.Contains(saveOutput, "uint32 0");
 			StringAssert.Contains(saveOutput, DBusIntegration.PathToUri(Path.Combine(root, "renamed.png")));
+		}
+		finally
+		{
+			DBusIntegration.Stop();
+			bus.Kill();
+		}
+	});
+
+	/// <summary>Dolphin keeps the FileManager1 name while it runs in the background; Files takes over when it quits.</summary>
+	[TestMethod]
+	public Task DBus_TakesOverShowInFolderWhenTheOtherFileManagerQuits() => RunAsync(async () =>
+	{
+		if (LauncherService.FindInPath("dbus-daemon") is null)
+			Assert.Inconclusive("dbus-daemon is needed.");
+		using var bus = Process.Start(new ProcessStartInfo("dbus-daemon", "--session --nofork --print-address=1") { RedirectStandardOutput = true })!;
+		try
+		{
+			var address = (await bus.StandardOutput.ReadLineAsync())!.Trim();
+			var dolphin = new DBusConnection(address);
+			await dolphin.ConnectAsync();
+			Assert.IsTrue(await dolphin.TryRequestNameAsync(DBusIntegration.FileManagerName, RequestNameOptions.None));
+
+			var (fileManager, portal) = await DBusIntegration.StartAsync(address);
+			Assert.IsFalse(fileManager);
+			Assert.IsTrue(portal, "File dialogs work even when another file manager is running.");
+			await DBusIntegration.QueueFileManagerAsync(); // The service's timer asks again; it must not fail.
+			Assert.IsFalse(DBusIntegration.OwnsFileManager);
+
+			dolphin.Dispose();
+			await WaitUntil(() => DBusIntegration.OwnsFileManager);
 		}
 		finally
 		{

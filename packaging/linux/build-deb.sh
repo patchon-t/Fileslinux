@@ -70,7 +70,7 @@ Installed-Size: $INSTALLED_SIZE
 Maintainer: Files Community <hello@files.community>
 Homepage: https://files.community
 Depends: libc6, libgcc-s1, libstdc++6, zlib1g, libfontconfig1, libx11-6, libice6, libsm6, xdg-utils
-Recommends: libicu78 | libicu77 | libicu76 | libicu74 | libicu72 | libicu71 | libicu70 | libicu67, x-terminal-emulator, gvfs
+Recommends: libicu78 | libicu77 | libicu76 | libicu74 | libicu72 | libicu71 | libicu70 | libicu67, x-terminal-emulator, gvfs, xdg-desktop-portal, dbus-bin
 Description: Modern file manager
  Files is a modern file manager with tabs, a sidebar with pinned folders
  and drives, details/list/grid layouts, a details and preview pane,

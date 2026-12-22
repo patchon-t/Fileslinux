@@ -32,7 +32,7 @@ public partial class App : Application
 			var address = args.FirstOrDefault(a => a.StartsWith("--dbus-address=", StringComparison.Ordinal))?["--dbus-address=".Length..];
 			// "Show in folder" only when the user chose Files for it (or asked for it on the command line).
 			var fileManager = args.Contains("--file-manager") || DesktopIntegration.IsShowInFolderEnabled;
-			_ = StartServiceAsync(service, address, args.Contains("--replace"), fileManager);
+			_ = StartServiceAsync(service, address, args.Contains("--replace"), fileManager, args.Contains("--stay"));
 		}
 		else if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
 		{
@@ -41,19 +41,43 @@ public partial class App : Application
 			var window = new MainWindow { DataContext = vm };
 			vm.Initialize(paths);
 			desktop.MainWindow = window;
+			if (DesktopIntegration.ShouldOffer)
+				window.Opened += (_, _) => _ = OfferBrowserIntegrationAsync(vm);
 		}
 
 		base.OnFrameworkInitializationCompleted();
 	}
 
-	private static async Task StartServiceAsync(IClassicDesktopStyleApplicationLifetime desktop, string? address, bool replace, bool fileManager)
+	/// <summary>Asks once whether web browsers should use Files, so nobody has to find the switches in Settings.</summary>
+	private static async Task OfferBrowserIntegrationAsync(MainWindowViewModel vm)
+	{
+		SettingsService.Current.AskedBrowserIntegration = true;
+		SettingsService.Save();
+		var (yes, _) = await vm.Dialogs.ConfirmAsync(
+			"Use Files in your web browser?",
+			"Files can ask where to save downloads, choose files to upload, and open when you click Show in folder. This also makes Files the default app for folders and sets Firefox to always ask where to save. You can change it in Settings > Files & folders.",
+			"Use Files");
+		if (!yes)
+			return;
+		var settings = new SettingsViewModel { UseForFileDialogs = true };
+		var error = settings.IntegrationError;
+		settings.UseForShowInFolder = true;
+		error ??= settings.IntegrationError;
+		if (error is not null)
+			await vm.Dialogs.ShowErrorAsync("Web browsers", error);
+		else
+			await vm.Dialogs.ShowErrorAsync("Files is ready", settings.IntegrationNote ?? "Close and reopen your web browser to finish.");
+	}
+
+	private static async Task StartServiceAsync(IClassicDesktopStyleApplicationLifetime desktop, string? address, bool replace, bool fileManager, bool stay)
 	{
 		try
 		{
 			var (fileManagerOwned, portal) = await DBusIntegration.StartAsync(address, replace, fileManager);
 			Console.WriteLine($"files: {DBusIntegration.FileManagerName} {(fileManagerOwned ? "owned" : fileManager ? "taken by another app" : "not requested")}, {DBusIntegration.PortalName} {(portal ? "owned" : "taken")}");
-			if (!fileManagerOwned && !portal)
+			if (!portal && !fileManagerOwned)
 			{
+				// Another files --service is running; it picks up the setting by itself (see below).
 				desktop.Shutdown(1);
 				return;
 			}
@@ -67,12 +91,27 @@ public partial class App : Application
 
 		// Quit once nothing has been open for a while; D-Bus starts the service again when it's needed.
 		var idleSince = DateTime.UtcNow;
-		var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-		timer.Tick += (_, _) =>
+		var program = Path.Combine(AppContext.BaseDirectory, "files.dll");
+		var programTime = File.GetLastWriteTimeUtc(program);
+		var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+		timer.Tick += async (_, _) =>
 		{
+			// With "Show in folder" on, stay for the whole session so another file manager doesn't take it back.
+			var showInFolder = fileManager || DesktopIntegration.IsShowInFolderEnabled;
+			try
+			{
+				if (showInFolder)
+					await DBusIntegration.QueueFileManagerAsync();
+			}
+			catch (Exception ex)
+			{
+				Console.Error.WriteLine("files: Show in folder: " + ex.Message);
+			}
+			var updated = File.GetLastWriteTimeUtc(program) != programTime;
+			var limit = updated || (stay && !showInFolder) ? TimeSpan.Zero : stay ? TimeSpan.MaxValue : TimeSpan.FromMinutes(10);
 			if (MainWindow.OpenWindows.Count > 0 || DBusIntegration.PendingCount > 0 || desktop.Windows.Count > 0)
 				idleSince = DateTime.UtcNow;
-			else if (DateTime.UtcNow - idleSince > TimeSpan.FromMinutes(10))
+			else if (DateTime.UtcNow - idleSince > limit)
 			{
 				DBusIntegration.Stop();
 				desktop.Shutdown();

@@ -451,6 +451,10 @@ public sealed partial class SettingsViewModel : ObservableObject
 	[ObservableProperty]
 	public partial string? IntegrationError { get; set; }
 
+	/// <summary>What is left to do after turning a switch on.</summary>
+	[ObservableProperty]
+	public partial string? IntegrationNote { get; set; }
+
 	private void SetIntegration(ref bool field, bool value, Action<bool> apply, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
 	{
 		if (field == value)
@@ -460,6 +464,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 			apply(value);
 			field = value;
 			IntegrationError = null;
+			IntegrationNote = !value ? null
+				: "Close and reopen your web browser to finish."
+					+ (UseForShowInFolder && DesktopIntegration.OtherFileManager() is { } other ? $" {other} is still running and answers Show in folder until it quits; log out and back in to switch now." : string.Empty);
 		}
 		catch (Exception ex)
 		{
